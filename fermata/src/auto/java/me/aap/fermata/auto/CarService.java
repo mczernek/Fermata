@@ -3,8 +3,10 @@ package me.aap.fermata.auto;
 import com.google.android.apps.auto.sdk.CarActivity;
 import com.google.android.apps.auto.sdk.CarActivityService;
 
+import me.aap.fermata.FermataApplication;
 import me.aap.fermata.media.service.FermataMediaServiceConnection;
 import me.aap.fermata.media.service.MediaSessionCallback;
+import me.aap.fermata.ui.activity.CarSessions;
 import me.aap.utils.log.Log;
 
 /**
@@ -16,6 +18,7 @@ import me.aap.utils.log.Log;
  * @author Andrey Pavlenko
  */
 public class CarService extends CarActivityService {
+	private static final long IDLE_TIMEOUT = 15000;
 	private static int instances;
 
 	@Override
@@ -38,9 +41,22 @@ public class CarService extends CarActivityService {
 			FermataMediaServiceConnection s = MainCarActivity.service;
 			MainCarActivity.service = null;
 			MediaSessionCallback cb = s.getMediaSessionCallback();
-			if ((cb != null) && cb.isPlaying()) cb.onPause();
+			// Not, if a full screen app is open: it may be playing the shared session
+			if ((cb != null) && cb.isPlaying() && !CarDisplay.get().isOpen()) cb.onPause();
 			s.disconnect();
 		}
+		if (instances == 0) scheduleIdleCheck();
 		super.onDestroy();
+	}
+
+	/**
+	 * When neither a projection based nor a full screen car app is running (the car has been
+	 * disconnected), the sessions of the services are destroyed. The check is delayed, because,
+	 * when switching between the car apps, one may be destroyed, before the other is created.
+	 */
+	static void scheduleIdleCheck() {
+		FermataApplication.get().getHandler().postDelayed(() -> {
+			if ((instances == 0) && !CarDisplay.get().isOpen()) CarSessions.destroyAll();
+		}, IDLE_TIMEOUT);
 	}
 }

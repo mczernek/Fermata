@@ -74,6 +74,10 @@ section titles are hidden. There the services are balanced between the rows, so 
 (5 services: 3 + 2, never 4 + 1); very wide screens (width ≥ 2.4 × height) take up to 5 in a row.
 Focus (D-pad/rotary) shows a cream outline.
 
+**Playing badge**: in the car, the tile of a service that is playing shows a dark (`dc_ground`)
+pill top-right with an orange play icon and "Playing" in cream (`R.id.home_tile_badge`). The state
+is the shared car session of the service (`CarSessions`), checked every 2 s while Home is shown.
+
 In the car only the tiles chosen in Settings -> **Android Auto home screen** (on the phone, a top
 level item right after Interface) are shown: a checkbox per addon tile, My media and Voice
 (`MainActivityPrefs.carHomeItemPref()`, all on by default). The car home reloads as soon as they
@@ -96,6 +100,17 @@ About and Exit are in the Menu; Settings is both in the header and in the Menu.
   so it never covers the title, back or the header buttons. In the full screen car apps the
   top end position is to the left of Android Auto's round Menu button, the headers also leave
   that corner free (`FermataActivity.getTopEndInsetDp`).
+
+## Car sessions
+
+One session per service in the car (`CarSessions`, `WebSession`): all the car apps (DashCinema,
+the split screen app of a service and its full screen app) share the page of a service. It is
+created by the first car app that opens the service, and moved (with its full screen state) to the
+car app where the service is opened next. The others show a hint for that service until
+it is opened there again: a `dc_ground` screen "Open in another car app" (cream, ExtraBold) with
+"Tap to continue here" (`dc_muted`), tap moves the session back. Opening a split screen app closes
+the full screen app (`CarContext.finishCarApp()`), so it never stays in the small pane. Sessions
+are destroyed 15 s after the last car app is gone. The phone UI keeps its own pages.
 
 ## Screen header (`DcViews`)
 

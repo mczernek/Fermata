@@ -52,6 +52,13 @@ public abstract class MainActivityFragment extends ActivityFragment {
 		return super.onBackPressed();
 	}
 
+	/**
+	 * The UI, hosting this fragment, is shown again (e.g. the car app is opened), while this is the
+	 * active fragment.
+	 */
+	public void onHostShown() {
+	}
+
 	public void contributeToNavBarMenu(OverlayMenu.Builder builder) {
 	}
 

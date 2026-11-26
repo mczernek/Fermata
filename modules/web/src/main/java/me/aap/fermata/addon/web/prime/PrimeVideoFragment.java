@@ -1,6 +1,5 @@
 package me.aap.fermata.addon.web.prime;
 
-import static me.aap.fermata.util.Utils.dynCtx;
 
 import android.os.Bundle;
 import android.view.LayoutInflater;
@@ -17,7 +16,6 @@ import me.aap.fermata.addon.web.FermataWebClient;
 import me.aap.fermata.addon.web.R;
 import me.aap.fermata.addon.web.WebBrowserAddon;
 import me.aap.fermata.addon.web.WebBrowserFragment;
-import me.aap.fermata.ui.activity.MainActivityDelegate;
 import me.aap.utils.ui.view.ToolBarView;
 
 /**
@@ -33,16 +31,14 @@ public class PrimeVideoFragment extends WebBrowserFragment {
 		return me.aap.fermata.R.id.prime_video_fragment;
 	}
 
-	@Nullable
 	@Override
-	public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container,
+	protected View createContentView(@NonNull LayoutInflater inflater, @NonNull ViewGroup container,
 													 @Nullable Bundle savedInstanceState) {
-		dynCtx(requireContext());
 		return inflater.inflate(R.layout.prime_video, container, false);
 	}
 
 	@Override
-	public void onViewCreated(@NonNull View view, @Nullable Bundle state) {
+	protected void initContentView(@NonNull View view, @Nullable Bundle state) {
 		WebBrowserAddon addon = getAddon();
 		if (addon == null) return;
 
@@ -51,7 +47,6 @@ public class PrimeVideoFragment extends WebBrowserFragment {
 		webView.init(addon, new FermataWebClient(),
 				new FermataChromeClient(webView, fullScreenView));
 		webView.loadUrl((state != null) ? state.getString("url", DEFAULT_URL) : DEFAULT_URL);
-		MainActivityDelegate.getActivityDelegate(view.getContext()).onSuccess(this::registerListeners);
 	}
 
 	@Override
@@ -84,7 +79,7 @@ public class PrimeVideoFragment extends WebBrowserFragment {
 	@Nullable
 	@Override
 	protected PrimeVideoWebView getWebView() {
-		View v = getView();
+		View v = getContentView();
 		return (v != null) ? v.findViewById(R.id.primeVideoWebView) : null;
 	}
 

@@ -394,10 +394,18 @@ public class MainActivityDelegate extends ActivityDelegate
 	public void onActivityResume() {
 		super.onActivityResume();
 		checkMirroringMode(true);
+		onHostShown();
 		for (FermataAddon addon : AddonManager.get().getAddons()) {
 			if (addon instanceof FermataActivityAddon)
 				((FermataActivityAddon) addon).onActivityResume(this);
 		}
+	}
+
+	/**
+	 * The UI is shown again, e.g. the car app is opened.
+	 */
+	public void onHostShown() {
+		if (getActiveFragment() instanceof MainActivityFragment f) f.onHostShown();
 	}
 
 	@Override

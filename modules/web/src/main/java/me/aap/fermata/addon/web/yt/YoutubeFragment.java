@@ -44,14 +44,14 @@ public class YoutubeFragment extends WebBrowserFragment implements FermataServic
 		return me.aap.fermata.R.id.youtube_fragment;
 	}
 
-	@Nullable
 	@Override
-	public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container, @Nullable Bundle savedInstanceState) {
+	protected View createContentView(@NonNull LayoutInflater inflater, @NonNull ViewGroup container,
+																	 @Nullable Bundle savedInstanceState) {
 		return inflater.inflate(R.layout.youtube, container, false);
 	}
 
 	@Override
-	public void onViewCreated(@NonNull View view, @Nullable Bundle state) {
+	protected void initContentView(@NonNull View view, @Nullable Bundle state) {
 		YoutubeAddon addon = AddonManager.get().getAddon(YoutubeAddon.class);
 		if (addon == null) return;
 
@@ -66,26 +66,24 @@ public class YoutubeFragment extends WebBrowserFragment implements FermataServic
 			pause = false;
 		}
 
-		MainActivityDelegate.getActivityDelegate(view.getContext()).onSuccess(a -> {
-			YoutubeWebView webView = a.findViewById(R.id.ytWebView);
-			VideoView videoView = a.findViewById(R.id.ytVideoView);
-			YoutubeWebClient webClient = new YoutubeWebClient();
-			YoutubeChromeClient chromeClient = new YoutubeChromeClient(webView, videoView);
-			webView.init(addon, webClient, chromeClient);
-			registerListeners(a);
-			webView.loadUrl(DEFAULT_URL);
-			if (!DEFAULT_URL.equals(url)) a.post(() -> webView.loadUrl(url));
-			a.postDelayed(() -> {
-				PreferenceStore ps = addon.getPreferenceStore();
-				long pos = ps.getLongPref(RESUME_POS);
-				ps.removePref(RESUME_POS);
-				MediaSessionCallback cb = a.getMediaSessionCallback();
-				if (cb.getEngine() instanceof YoutubeMediaEngine) {
-					if (pos > 0L) cb.onSeekTo(pos);
-					if (pause) cb.onPause();
-				}
-			}, 3000L);
-		});
+		MainActivityDelegate a = MainActivityDelegate.get(view.getContext());
+		YoutubeWebView webView = view.findViewById(R.id.ytWebView);
+		VideoView videoView = view.findViewById(R.id.ytVideoView);
+		YoutubeWebClient webClient = new YoutubeWebClient();
+		YoutubeChromeClient chromeClient = new YoutubeChromeClient(webView, videoView);
+		webView.init(addon, webClient, chromeClient);
+		webView.loadUrl(DEFAULT_URL);
+		if (!DEFAULT_URL.equals(url)) a.post(() -> webView.loadUrl(url));
+		a.postDelayed(() -> {
+			PreferenceStore ps = addon.getPreferenceStore();
+			long pos = ps.getLongPref(RESUME_POS);
+			ps.removePref(RESUME_POS);
+			MediaSessionCallback cb = a.getMediaSessionCallback();
+			if (cb.getEngine() instanceof YoutubeMediaEngine) {
+				if (pos > 0L) cb.onSeekTo(pos);
+				if (pause) cb.onPause();
+			}
+		}, 3000L);
 	}
 
 	@Override
@@ -108,12 +106,6 @@ public class YoutubeFragment extends WebBrowserFragment implements FermataServic
 		} else {
 			ps.removePref(RESUME_POS);
 		}
-	}
-
-	@Override
-	public void onDestroyView() {
-		unregisterListeners(MainActivityDelegate.get(requireContext()));
-		super.onDestroyView();
 	}
 
 	@Override
@@ -215,7 +207,7 @@ public class YoutubeFragment extends WebBrowserFragment implements FermataServic
 
 	@Nullable
 	protected YoutubeWebView getWebView() {
-		View v = getView();
+		View v = getContentView();
 		return (v != null) ? v.findViewById(R.id.ytWebView) : null;
 	}
 

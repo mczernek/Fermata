@@ -178,14 +178,33 @@ final class CarDisplayHost extends ContextThemeWrapper implements FermataActivit
 	 * @param addon the class name of the addon to show, or null to keep the current screen
 	 */
 	void showAddon(@Nullable String addon) {
-		if (addon == null) return;
+		if (addon == null) {
+			shown();
+			return;
+		}
 		getFragmentId(addon).main().onCompletion((id, err) -> {
 			if (err != null) Log.e(err, "Failed to show addon ", addon);
 			else if (!destroyed) delegate.onSuccess(d -> {
 				d.hideActiveMenu();
+				boolean active = d.getActiveFragmentId() == id;
 				d.showFragment(id);
+				// Already shown: take back the session, opened meanwhile by another car app
+				if (active) d.onHostShown();
 			});
 		});
+	}
+
+	/**
+	 * The display is shown again, e.g. the app is opened from the app list.
+	 */
+	void shown() {
+		if (!destroyed) delegate.onSuccess(MainActivityDelegate::onHostShown);
+	}
+
+	@IdRes
+	int getActiveFragmentId() {
+		var d = delegate.peek();
+		return (d != null) ? d.getActiveFragmentId() : ID_NULL;
 	}
 
 	void menu() {

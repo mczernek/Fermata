@@ -94,6 +94,16 @@ public class FullScreenCarService extends CarAppService {
 		}
 
 		@Override
+		public void finishApp() {
+			Log.i("Closing the full screen app: ", initialAddon);
+			try {
+				getCarContext().finishCarApp();
+			} catch (Exception err) {
+				Log.e(err, "Failed to close the full screen app");
+			}
+		}
+
+		@Override
 		public void startInput(CarInputEditText et) {
 			getCarContext().getCarService(ScreenManager.class)
 					.push(new InputScreen(getCarContext(), et));

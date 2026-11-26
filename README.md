@@ -74,6 +74,14 @@ Request upload key reset); the app signing key itself is managed by Google.
   (not navigation apps), shown in the split screen like Fermata itself
   (`YoutubeCarActivityService`, `DisneyCarActivityService`, `CanalPlusCarActivityService`, `TvpVodCarActivityService`, `PlayerPlCarActivityService`, `PrimeVideoCarActivityService`, `TvCarActivityService`, `WebBrowserCarActivityService`,
   `MainCarActivity.getInitialAddon()`).
+* One session per service in the car (`CarSessions`, `WebSession`): all the car apps share the
+  page of a service (YouTube, Disney+, ..., Web browser). Opening the service in another car app
+  (e.g. "Youtube" -> "Youtube Full Screen", or the media card -> DashCinema -> YouTube) moves the
+  same page there, with its full screen state, instead of starting a new one, so there is never a
+  second page playing. A car app, whose page has been moved away, shows "Open in another car app,
+  tap to continue here". Opening one of the split screen apps closes the full screen app, so it
+  doesn't stay (and play) in the small pane next to it. The DashCinema home marks the playing
+  service with a "Playing" badge. The sessions are destroyed 15 s after the car is disconnected.
 * No floating button. Its actions are on the navigation panel (`NavPanel`) - Home, Back and Menu
   in one panel, the same on the phone, in the projection based and in the full screen car apps,
   including the video players. It is shown, when the screen is touched, and hidden after 5 seconds

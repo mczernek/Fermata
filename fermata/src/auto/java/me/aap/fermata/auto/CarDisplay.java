@@ -13,6 +13,9 @@ import android.view.InputDevice;
 import android.view.MotionEvent;
 import android.view.Surface;
 
+import static me.aap.utils.ui.UiUtils.ID_NULL;
+
+import androidx.annotation.IdRes;
 import androidx.annotation.Nullable;
 
 import me.aap.fermata.FermataApplication;
@@ -67,6 +70,27 @@ public final class CarDisplay {
 		void startInput(CarInputEditText et);
 
 		void stopInput(CarInputEditText et);
+
+		/**
+		 * Closes the car app.
+		 */
+		default void finishApp() {
+		}
+	}
+
+	/**
+	 * Closes the full screen app. A split screen app of ours is opened: the full screen app would
+	 * be moved to the small pane next to it, still showing (and playing) its page.
+	 *
+	 * @return the fragment, shown by the full screen app, or ID_NULL
+	 */
+	@IdRes
+	public int finishApp() {
+		var h = inputHost;
+		if (h == null) return ID_NULL;
+		int id = (host != null) ? host.getActiveFragmentId() : ID_NULL;
+		h.finishApp();
+		return id;
 	}
 
 	/**
@@ -109,7 +133,10 @@ public final class CarDisplay {
 		} else {
 			vd.resize(width, height, dpi);
 			vd.setSurface(surface);
-			if (host != null) host.setWindowSize(width, height);
+			if (host != null) {
+				host.setWindowSize(width, height);
+				host.shown();
+			}
 		}
 
 		if (host == null) {
@@ -142,11 +169,18 @@ public final class CarDisplay {
 		if (host != null) host.setContentInsets(insets);
 	}
 
+	public boolean isOpen() {
+		return host != null;
+	}
+
 	public void close() {
 		scrollUp.cancel();
 		var h = host;
 		host = null;
-		if (h != null) h.destroy();
+		if (h != null) {
+			h.destroy();
+			CarService.scheduleIdleCheck();
+		}
 		if (vd != null) {
 			vd.release();
 			vd = null;

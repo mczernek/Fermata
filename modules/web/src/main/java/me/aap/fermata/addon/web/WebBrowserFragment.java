@@ -1,10 +1,13 @@
 package me.aap.fermata.addon.web;
 
 import static android.os.Build.*;
+import static android.view.ViewGroup.LayoutParams.MATCH_PARENT;
+import static me.aap.utils.ui.activity.ActivityListener.FRAGMENT_CONTENT_CHANGED;
 import static me.aap.fermata.addon.web.FermataWebClient.isYoutubeUri;
 import static me.aap.fermata.util.Utils.dynCtx;
 
 import android.content.Context;
+import android.content.MutableContextWrapper;
 import android.content.res.Resources;
 import android.net.Uri;
 import android.os.Bundle;
@@ -12,6 +15,12 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.WebView;
+import android.view.Gravity;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import androidx.core.content.ContextCompat;
 
 import androidx.annotation.Keep;
 import androidx.annotation.NonNull;
@@ -26,6 +35,7 @@ import java.util.Map;
 import me.aap.fermata.BuildConfig;
 import me.aap.fermata.addon.AddonManager;
 import me.aap.fermata.addon.web.yt.YoutubeFragment;
+import me.aap.fermata.ui.activity.CarSessions;
 import me.aap.fermata.ui.activity.MainActivityDelegate;
 import me.aap.fermata.ui.activity.MainActivityListener;
 import me.aap.fermata.ui.activity.VoiceCommand;
@@ -49,38 +59,197 @@ import me.aap.utils.ui.view.ToolBarView;
 public class WebBrowserFragment extends MainActivityFragment
 		implements OverlayMenu.SelectionHandler, MainActivityListener {
 	private boolean fullScreenOnResume;
+	@Nullable
+	private FrameLayout holder;
+	@Nullable
+	private WebSession session;
 
 	@Override
 	public int getFragmentId() {
 		return me.aap.fermata.R.id.web_browser_fragment;
 	}
 
+	/**
+	 * The fragment view only holds the web page ({@link #createContentView}). In the car the page
+	 * is shared by all the car apps ({@link CarSessions}) and moved to the app, where it's shown.
+	 */
 	@Nullable
 	@Override
-	public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container,
-													 @Nullable Bundle savedInstanceState) {
+	public final View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container,
+																 @Nullable Bundle savedInstanceState) {
 		dynCtx(requireContext());
-		return inflater.inflate(R.layout.browser, container, false);
+		holder = new FrameLayout(requireContext());
+		holder.setLayoutParams(new ViewGroup.LayoutParams(MATCH_PARENT, MATCH_PARENT));
+		return holder;
 	}
 
 	@Override
-	public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
+	public final void onViewCreated(@NonNull View view, @Nullable Bundle state) {
+		WebBrowserAddon addon = getAddon();
+		if ((addon == null) || (holder == null)) return;
+		MainActivityDelegate a = MainActivityDelegate.get(requireContext());
+		boolean shared = BuildConfig.AUTO && a.isCarActivityNotMirror();
+		int id = getFragmentId();
+
+		if (shared && (CarSessions.get(id) instanceof WebSession s)) {
+			Log.i("Reusing the web session of ", addon);
+			session = s;
+			claimSession();
+			return;
+		}
+
+		MutableContextWrapper ctx = new MutableContextWrapper(requireContext());
+		View content = createContentView(LayoutInflater.from(requireContext()).cloneInContext(ctx),
+				holder, state);
+		WebSession s = new WebSession(ctx, content);
+		session = s;
+		s.owner = this;
+		if (shared) CarSessions.put(id, s);
+		holder.addView(content);
+		initContentView(content, state);
+		registerListeners(a);
+	}
+
+	/**
+	 * Creates the views of the web page.
+	 */
+	protected View createContentView(@NonNull LayoutInflater inflater, @NonNull ViewGroup container,
+																	 @Nullable Bundle savedInstanceState) {
+		return inflater.inflate(R.layout.browser, container, false);
+	}
+
+	/**
+	 * Initializes the web view and loads the start page. Called once per session.
+	 */
+	protected void initContentView(@NonNull View view, @Nullable Bundle savedInstanceState) {
 		WebBrowserAddon addon = getAddon();
 		if (addon == null) return;
-
-		Context ctx = view.getContext();
 		FermataWebView webView = view.findViewById(R.id.browserWebView);
 		ViewGroup fullScreenView = view.findViewById(R.id.browserFullScreenView);
 		FermataWebClient webClient = new FermataWebClient();
 		FermataChromeClient chromeClient = new FermataChromeClient(webView, fullScreenView);
 		webView.init(addon, webClient, chromeClient);
 		webView.loadUrl(addon.getLastUrl());
-		MainActivityDelegate.getActivityDelegate(ctx).onSuccess(this::registerListeners);
+	}
+
+	/**
+	 * Whether this fragment shows the session. The fragments of the other car apps, showing the
+	 * same service, are empty, until the service is opened there.
+	 */
+	protected boolean isSessionOwner() {
+		WebSession s = session;
+		return (s != null) && (s.owner == this);
+	}
+
+	/**
+	 * Moves the shared web page to this fragment, keeping the page and the full screen state.
+	 */
+	private void claimSession() {
+		WebSession s = session;
+		FrameLayout h = holder;
+		if ((s == null) || (h == null) || isDetached() || !isAdded()) return;
+		if ((s.owner == this) && (s.content.getParent() == h)) return;
+
+		MainActivityDelegate a = MainActivityDelegate.get(requireContext());
+		WebBrowserFragment prev = s.owner;
+		MainActivityDelegate pa = (prev != null) ? prev.getDelegate() : null;
+		FermataChromeClient chrome = s.web.getWebChromeClient();
+		boolean fullScreen = (chrome != null) && chrome.isFullScreen();
+		Log.i("Moving the web session of ", s.web.getAddon(), " to ", a.getAppActivity(),
+				", full screen: ", fullScreen);
+
+		if (prev != null) {
+			if (pa != null) {
+				if (fullScreen) chrome.setFullScreen(pa, false);
+				prev.unregisterListeners(pa);
+			}
+			prev.sessionMoved();
+		}
+
+		if (s.content.getParent() instanceof ViewGroup g) g.removeView(s.content);
+		View elsewhere = h.findViewById(R.id.session_elsewhere);
+		if (elsewhere != null) h.removeView(elsewhere);
+		s.context.setBaseContext(requireContext());
+		s.owner = this;
+		h.addView(s.content);
+		s.web.hostChanged(pa, a);
+		registerListeners(a);
+		s.web.onResume();
+		if (fullScreen) chrome.setFullScreen(a, true);
+		a.fireBroadcastEvent(FRAGMENT_CONTENT_CHANGED);
+	}
+
+	/**
+	 * The session has been moved to another car app. Instead of the page, a hint is shown, tap
+	 * moves the page back here.
+	 */
+	private void sessionMoved() {
+		fullScreenOnResume = false;
+		FrameLayout h = holder;
+		if ((h == null) || (h.findViewById(R.id.session_elsewhere) != null)) return;
+		h.addView(createElsewhereView(h.getContext()));
+	}
+
+	private View createElsewhereView(Context ctx) {
+		LinearLayout l = new LinearLayout(ctx);
+		l.setId(R.id.session_elsewhere);
+		l.setOrientation(LinearLayout.VERTICAL);
+		l.setGravity(Gravity.CENTER);
+		l.setLayoutParams(new FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT));
+		l.setBackgroundColor(ContextCompat.getColor(ctx, me.aap.fermata.R.color.dc_ground));
+		l.setClickable(true);
+		l.setFocusable(true);
+		l.setOnClickListener(v -> claimSession());
+
+		TextView title = new TextView(ctx);
+		title.setText(me.aap.fermata.R.string.car_session_elsewhere);
+		title.setTextColor(ContextCompat.getColor(ctx, me.aap.fermata.R.color.dc_cream));
+		title.setTextSize(24);
+		title.setGravity(Gravity.CENTER);
+		title.setTypeface(ResourcesCompat.getFont(ctx, me.aap.fermata.R.font.plus_jakarta_sans_extrabold));
+		l.addView(title);
+
+		TextView sub = new TextView(ctx);
+		sub.setText(me.aap.fermata.R.string.car_session_elsewhere_sub);
+		sub.setTextColor(ContextCompat.getColor(ctx, me.aap.fermata.R.color.dc_muted));
+		sub.setTextSize(17);
+		sub.setGravity(Gravity.CENTER);
+		sub.setPadding(0, UiUtils.toIntPx(ctx, 8), 0, 0);
+		l.addView(sub);
+		return l;
+	}
+
+	@Nullable
+	private MainActivityDelegate getDelegate() {
+		Context ctx = getContext();
+		return (ctx == null) ? null : MainActivityDelegate.getActivityDelegate(ctx).peek();
+	}
+
+	@Override
+	public void onHostShown() {
+		if (!isHidden()) claimSession();
+	}
+
+	@Override
+	public void onHiddenChanged(boolean hidden) {
+		super.onHiddenChanged(hidden);
+		if (!hidden) claimSession();
 	}
 
 	@Override
 	public void onDestroyView() {
-		MainActivityDelegate.getActivityDelegate(requireContext()).onSuccess(this::unregisterListeners);
+		WebSession s = session;
+		session = null;
+		holder = null;
+
+		if ((s != null) && (s.owner == this)) {
+			MainActivityDelegate a = getDelegate();
+			if (a != null) unregisterListeners(a);
+			s.owner = null;
+			// Not shared (the phone): the page is gone with the fragment
+			if (CarSessions.get(getFragmentId()) != s) s.release();
+		}
+
 		super.onDestroyView();
 	}
 
@@ -100,6 +269,8 @@ public class WebBrowserFragment extends MainActivityFragment
 	public void onPause() {
 		super.onPause();
 		if (!BuildConfig.AUTO) return;
+		// The shared page stays in the full screen mode: it may be opened by another car app
+		if (CarSessions.get(getFragmentId()) == session) return;
 		FermataWebView v = getWebView();
 		if (v == null) return;
 		FermataChromeClient chrome = v.getWebChromeClient();
@@ -116,7 +287,10 @@ public class WebBrowserFragment extends MainActivityFragment
 	@Override
 	public void onResume() {
 		super.onResume();
-		if (!BuildConfig.AUTO || !fullScreenOnResume) return;
+		if (!BuildConfig.AUTO) return;
+		if (!isHidden()) claimSession();
+		if (!fullScreenOnResume) return;
+		fullScreenOnResume = false;
 		FermataWebView v = getWebView();
 		if (v == null) return;
 		// Calling here onResume makes the video to not get freezed
@@ -133,10 +307,7 @@ public class WebBrowserFragment extends MainActivityFragment
 	}
 
 	protected void unregisterListeners(MainActivityDelegate a) {
-		FermataWebView v = getWebView();
-		WebBrowserAddon addon = getAddon();
 		a.removeBroadcastListener(this);
-		if ((addon != null) && (v != null)) addon.getPreferenceStore().removeBroadcastListener(v);
 	}
 
 	@Override
@@ -210,6 +381,15 @@ public class WebBrowserFragment extends MainActivityFragment
 		return WebToolBarMediator.getInstance();
 	}
 
+	/**
+	 * The views of the web page, if shown by this fragment.
+	 */
+	@Nullable
+	protected View getContentView() {
+		WebSession s = session;
+		return ((s != null) && (s.owner == this)) ? s.content : null;
+	}
+
 	@Nullable
 	protected WebBrowserAddon getAddon() {
 		return AddonManager.get().getAddon(WebBrowserAddon.class);
@@ -217,7 +397,7 @@ public class WebBrowserFragment extends MainActivityFragment
 
 	@Nullable
 	protected FermataWebView getWebView() {
-		View v = getView();
+		View v = getContentView();
 		return (v != null) ? v.findViewById(R.id.browserWebView) : null;
 	}
 

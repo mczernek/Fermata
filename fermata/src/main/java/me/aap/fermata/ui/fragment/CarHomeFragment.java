@@ -7,6 +7,7 @@ import static android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.graphics.drawable.StateListDrawable;
@@ -26,6 +27,7 @@ import android.widget.TextView;
 
 import androidx.annotation.ColorRes;
 import androidx.annotation.DrawableRes;
+import androidx.annotation.IdRes;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.StringRes;
@@ -35,18 +37,24 @@ import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Predicate;
 
 import me.aap.fermata.BuildConfig;
+import me.aap.fermata.FermataApplication;
 import me.aap.fermata.R;
 import me.aap.fermata.addon.AddonInfo;
 import me.aap.fermata.addon.AddonManager;
 import me.aap.fermata.addon.FermataAddon;
 import me.aap.fermata.addon.FermataFragmentAddon;
+import me.aap.fermata.ui.activity.CarSessions;
 import me.aap.fermata.ui.activity.MainActivityDelegate;
 import me.aap.fermata.ui.view.DcViews;
 import me.aap.fermata.ui.activity.MainActivityPrefs;
+import me.aap.utils.function.Cancellable;
 import me.aap.utils.pref.PreferenceStore;
 import me.aap.utils.ui.UiUtils;
 import me.aap.utils.ui.fragment.ActivityFragment;
@@ -71,7 +79,9 @@ public class CarHomeFragment extends MainActivityFragment
 	private static final int SPANS = 12;
 	// The grid spans, when everything fits on one screen: rows of 1 to 5 tiles share a row evenly
 	private static final int FIT_SPANS = 60;
+	private static final long PLAYING_CHECK_INTERVAL = 2000;
 	private final HomeAdapter adapter = new HomeAdapter();
+	private Cancellable playingCheck = Cancellable.CANCELED;
 
 	@Override
 	public int getFragmentId() {
@@ -110,6 +120,7 @@ public class CarHomeFragment extends MainActivityFragment
 
 	@Override
 	public void onDestroyView() {
+		stopPlayingCheck();
 		AddonManager.get().removeBroadcastListener(this);
 		MainActivityPrefs.get().removeBroadcastListener(this);
 		super.onDestroyView();
@@ -118,7 +129,43 @@ public class CarHomeFragment extends MainActivityFragment
 	@Override
 	public void onHiddenChanged(boolean hidden) {
 		super.onHiddenChanged(hidden);
-		if (!hidden) reload();
+		if (hidden) {
+			stopPlayingCheck();
+		} else {
+			reload();
+		}
+	}
+
+	@Override
+	public void onHostShown() {
+		checkPlaying();
+	}
+
+	/**
+	 * The services, playing in the car (see {@link CarSessions}), are marked as playing. The state
+	 * is checked periodically, while this screen is shown.
+	 */
+	private void checkPlaying() {
+		stopPlayingCheck();
+		if ((getView() == null) || isHidden() || CarSessions.isEmpty()) {
+			adapter.setPlaying(Collections.emptySet());
+			return;
+		}
+
+		Set<Integer> playing = new HashSet<>();
+		int[] pending = {0};
+		CarSessions.forEach((id, s) -> pending[0]++);
+		CarSessions.forEach((id, s) -> s.isPlaying(p -> {
+			if (p) playing.add(id);
+			if (--pending[0] == 0) adapter.setPlaying(playing);
+		}));
+		playingCheck = FermataApplication.get().getHandler()
+				.schedule(this::checkPlaying, PLAYING_CHECK_INTERVAL);
+	}
+
+	private void stopPlayingCheck() {
+		playingCheck.cancel();
+		playingCheck = Cancellable.CANCELED;
 	}
 
 	@Override
@@ -137,6 +184,7 @@ public class CarHomeFragment extends MainActivityFragment
 			MainActivityDelegate a = getActivityDelegate();
 			adapter.setItems(createItems(a), a.isCarActivity());
 			g.requestLayout();
+			checkPlaying();
 		}
 	}
 
@@ -158,17 +206,17 @@ public class CarHomeFragment extends MainActivityFragment
 
 			if (ai.className.equals(TV_ADDON)) {
 				groups.add(0, new Item(Item.GROUP, ai.icon, ai.addonName, R.string.home_tv_sub,
-						R.color.dc_tv, R.color.dc_tv_dim, R.color.dc_tv_text, open));
+						R.color.dc_tv, R.color.dc_tv_dim, R.color.dc_tv_text, open, id));
 			} else if (ai.className.equals(BROWSER_ADDON)) {
 				// Not a streaming service, it's in the second row with TV and My media
 				browser = new Item(Item.GROUP, ai.icon, ai.addonName, R.string.home_browser_sub,
-						R.color.dc_web, R.color.dc_web_dim, R.color.dc_web_text, open);
+						R.color.dc_web, R.color.dc_web_dim, R.color.dc_web_text, open, id);
 			} else if (ai.className.startsWith(STREAMING_PKG)) {
 				streaming.add(new Item(Item.SERVICE, ai.icon, ai.addonName, 0,
-						serviceColor(ai.className), 0, 0, open));
+						serviceColor(ai.className), 0, 0, open, id));
 			} else {
 				more.add(new Item(Item.SMALL, ai.icon, ai.addonName, 0, R.color.dc_other,
-						R.color.dc_other_dim, 0, open));
+						R.color.dc_other_dim, 0, open, id));
 			}
 		}
 
@@ -177,17 +225,17 @@ public class CarHomeFragment extends MainActivityFragment
 				() -> {
 					a.selectNavItem(R.id.folders_fragment);
 					a.showFragment(R.id.folders_fragment);
-				}));
+				}, 0));
 		if (browser != null) groups.add(browser);
 
 		if (a.getPrefs().getVoiceControlEnabledPref() &&
 				shown.test(MainActivityPrefs.CAR_HOME_ITEM_VOICE)) {
 			more.add(new Item(Item.SMALL, R.drawable.record_voice, R.string.voice_assistant, 0,
-					R.color.dc_other, R.color.dc_other_dim, 0, a::startVoiceAssistant));
+					R.color.dc_other, R.color.dc_other_dim, 0, a::startVoiceAssistant, 0));
 		}
 
 		List<Item> items = new ArrayList<>();
-		items.add(new Item(Item.HEADER, 0, 0, 0, 0, 0, 0, null));
+		items.add(new Item(Item.HEADER, 0, 0, 0, 0, 0, 0, null, 0));
 		if (!streaming.isEmpty()) {
 			if (!car) items.add(section(R.string.home_streaming));
 			items.addAll(streaming);
@@ -202,7 +250,7 @@ public class CarHomeFragment extends MainActivityFragment
 	}
 
 	private static Item section(@StringRes int title) {
-		return new Item(Item.SECTION, 0, title, 0, 0, 0, 0, null);
+		return new Item(Item.SECTION, 0, title, 0, 0, 0, 0, null, 0);
 	}
 
 	@ColorRes
@@ -237,7 +285,7 @@ public class CarHomeFragment extends MainActivityFragment
 
 	private record Item(int type, @DrawableRes int icon, @StringRes int title, @StringRes int subtitle,
 											@ColorRes int color, @ColorRes int dimColor, @ColorRes int subtitleColor,
-											Runnable action) {
+											Runnable action, @IdRes int fragmentId) {
 		static final int HEADER = 0;
 		static final int SECTION = 1;
 		static final int SERVICE = 2;
@@ -325,6 +373,7 @@ public class CarHomeFragment extends MainActivityFragment
 
 	private static final class HomeAdapter extends RecyclerView.Adapter<HomeHolder> {
 		private List<Item> items = new ArrayList<>();
+		private Set<Integer> playing = Collections.emptySet();
 		boolean car;
 		boolean fit;
 		private int serviceHeight;
@@ -336,6 +385,20 @@ public class CarHomeFragment extends MainActivityFragment
 			this.items = items;
 			this.car = car;
 			notifyDataSetChanged();
+		}
+
+		void setPlaying(Set<Integer> playing) {
+			if (this.playing.equals(playing)) return;
+			Set<Integer> old = this.playing;
+			this.playing = playing;
+			for (int i = 0, n = items.size(); i < n; i++) {
+				int id = items.get(i).fragmentId();
+				if ((id != 0) && (old.contains(id) != playing.contains(id))) notifyItemChanged(i);
+			}
+		}
+
+		boolean isPlaying(Item item) {
+			return (item.fragmentId() != 0) && playing.contains(item.fragmentId());
 		}
 
 		@SuppressWarnings("NotifyDataSetChanged")
@@ -450,6 +513,9 @@ public class CarHomeFragment extends MainActivityFragment
 			title.setText(item.title());
 			int iconSize = Math.max(UiUtils.toIntPx(ctx, 36), height / 4);
 			setSize(icon, iconSize, iconSize);
+			TextView badge = itemView.findViewById(R.id.home_tile_badge);
+			badge.setVisibility(adapter.isPlaying(item) ? View.VISIBLE : View.GONE);
+			badge.setTextSize(COMPLEX_UNIT_PX, UiUtils.toPx(ctx, adapter.car ? 16 : 13));
 			// Large in the car, but not so large, that long names are cut
 			title.setTextSize(COMPLEX_UNIT_PX,
 					Math.min(UiUtils.toPx(ctx, adapter.car ? 30 : 24),
@@ -579,7 +645,14 @@ public class CarHomeFragment extends MainActivityFragment
 		icon.setImageTintList(ColorStateList.valueOf(onTile));
 		icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
 		icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-		l.addView(icon, new LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT));
+		// The icon and the playing badge on the right
+		LinearLayout top = new LinearLayout(ctx);
+		top.setOrientation(LinearLayout.HORIZONTAL);
+		top.setGravity(Gravity.CENTER_VERTICAL);
+		top.addView(icon, new LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT));
+		top.addView(new View(ctx), new LinearLayout.LayoutParams(0, 0, 1));
+		top.addView(createPlayingBadge(ctx), new LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT));
+		l.addView(top, new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT));
 
 		View spacer = new View(ctx);
 		l.addView(spacer, new LinearLayout.LayoutParams(0, 0, 1));
@@ -592,6 +665,36 @@ public class CarHomeFragment extends MainActivityFragment
 		title.setEllipsize(TextUtils.TruncateAt.END);
 		l.addView(title, new LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT));
 		return l;
+	}
+
+	/**
+	 * A dark pill with an orange play icon: the service is playing in the car.
+	 */
+	private static TextView createPlayingBadge(Context ctx) {
+		TextView b = new TextView(ctx);
+		b.setId(R.id.home_tile_badge);
+		b.setText(R.string.home_playing);
+		b.setTextColor(ContextCompat.getColor(ctx, R.color.dc_cream));
+		b.setTypeface(ResourcesCompat.getFont(ctx, R.font.plus_jakarta_sans_extrabold));
+		b.setSingleLine();
+		int h = UiUtils.toIntPx(ctx, 10);
+		int v = UiUtils.toIntPx(ctx, 5);
+		b.setPadding(h, v, h + v / 2, v);
+		GradientDrawable bg = new GradientDrawable();
+		bg.setColor(ContextCompat.getColor(ctx, R.color.dc_ground));
+		bg.setCornerRadius(UiUtils.toPx(ctx, 100));
+		b.setBackground(bg);
+		Drawable play = ContextCompat.getDrawable(ctx, R.drawable.play);
+		if (play != null) {
+			play = play.mutate();
+			play.setTint(ContextCompat.getColor(ctx, R.color.dc_orange));
+			int s = UiUtils.toIntPx(ctx, 14);
+			play.setBounds(0, 0, s, s);
+			b.setCompoundDrawablesRelative(play, null, null, null);
+			b.setCompoundDrawablePadding(UiUtils.toIntPx(ctx, 6));
+		}
+		b.setVisibility(View.GONE);
+		return b;
 	}
 
 	private static View createGroup(Context ctx) {

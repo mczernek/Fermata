@@ -129,9 +129,19 @@ public class FermataWebView extends WebView
 
 	@Override
 	public void onActivityEvent(MainActivityDelegate a, long e) {
-		if (handleActivityDestroyEvent(a, e)) {
+		if (handleActivityDestroyEvent(a, e) && (getActivity().peek() == a)) {
+			// Not moved to another car app (see WebSession)
 			getAddon().getPreferenceStore().removeBroadcastListener(this);
 		}
+	}
+
+	/**
+	 * The page has been moved to the UI of another car app.
+	 */
+	void hostChanged(@Nullable MainActivityDelegate from, MainActivityDelegate to) {
+		if (from == to) return;
+		if (from != null) from.removeBroadcastListener(this);
+		to.addBroadcastListener(this);
 	}
 
 	@Override

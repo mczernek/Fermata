@@ -12,6 +12,7 @@ import static android.view.KeyEvent.KEYCODE_DPAD_UP_LEFT;
 import static android.view.KeyEvent.KEYCODE_DPAD_UP_RIGHT;
 import static me.aap.utils.async.Completed.completed;
 import static me.aap.utils.async.Completed.failed;
+import static me.aap.utils.ui.UiUtils.ID_NULL;
 import static me.aap.utils.ui.UiUtils.showAlert;
 
 import android.content.Context;
@@ -50,6 +51,7 @@ import com.google.android.apps.auto.sdk.CarUiController;
 
 import me.aap.fermata.R;
 import me.aap.fermata.media.service.FermataMediaServiceConnection;
+import me.aap.fermata.ui.activity.CarSessions;
 import me.aap.fermata.ui.activity.FermataActivity;
 import me.aap.fermata.ui.activity.MainActivityDelegate;
 import me.aap.fermata.ui.view.MediaItemListView;
@@ -137,6 +139,12 @@ public class MainCarActivity extends CarActivity implements FermataActivity {
 	@Override
 	public void onResume() {
 		super.onResume();
+		// The full screen app must not stay in the small pane, showing (and playing) its page
+		int fs = CarDisplay.get().finishApp();
+		// E.g. the media card: DashCinema continues the service, that was shown in full screen
+		if ((fs != ID_NULL) && (getInitialAddon() == null) && (CarSessions.get(fs) != null)) {
+			getActivityDelegate().onSuccess(d -> d.post(() -> d.showFragment(fs)));
+		}
 		getActivityDelegate().onSuccess(MainActivityDelegate::onActivityResume);
 	}
 

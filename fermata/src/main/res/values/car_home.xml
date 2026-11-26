@@ -6,6 +6,7 @@
     <item name="home_tile_title" type="id" />
     <item name="home_tile_subtitle" type="id" />
     <item name="home_tile_chevron" type="id" />
+    <item name="home_tile_badge" type="id" />
     <item name="media_tabs" type="id" />
     <item name="dc_header_title" type="id" />
     <item name="dc_header" type="id" />
@@ -14,6 +15,9 @@
     <string name="car_home_pref">Home screen with tiles</string>
     <string name="car_home_pref_sub">Replace the navigation bar with a home screen of large tiles. The floating button goes back, a long press goes home</string>
     <string name="now_playing">Now playing</string>
+    <string name="home_playing">Playing</string>
+    <string name="car_session_elsewhere">Open in another car app</string>
+    <string name="car_session_elsewhere_sub">Tap to continue here</string>
     <string name="home_streaming">Streaming</string>
     <string name="home_tv_and_media">TV and your media</string>
     <string name="home_more">More</string>
