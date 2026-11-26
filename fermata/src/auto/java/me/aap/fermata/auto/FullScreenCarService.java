@@ -80,14 +80,14 @@ public class FullScreenCarService extends CarAppService {
 		@NonNull
 		@Override
 		public Screen onCreateScreen(@NonNull Intent intent) {
-			CarDisplay.get().attach(this, initialAddon, carApp);
+			CarDisplay.get().attach(this, initialAddon, carApp, CarService.isMediaCardIntent(intent));
 			return new DisplayScreen(getCarContext());
 		}
 
 		@Override
 		public void onNewIntent(@NonNull Intent intent) {
 			// The app is opened again, e.g. from the app list
-			CarDisplay.get().attach(this, initialAddon, carApp);
+			CarDisplay.get().attach(this, initialAddon, carApp, CarService.isMediaCardIntent(intent));
 		}
 
 		@Override

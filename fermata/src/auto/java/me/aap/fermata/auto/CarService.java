@@ -1,6 +1,7 @@
 package me.aap.fermata.auto;
 
 import static android.app.PendingIntent.FLAG_IMMUTABLE;
+import static android.app.PendingIntent.FLAG_UPDATE_CURRENT;
 
 import android.app.PendingIntent;
 import android.content.ComponentName;
@@ -28,6 +29,8 @@ import me.aap.utils.log.Log;
  */
 public class CarService extends CarActivityService {
 	private static final long IDLE_TIMEOUT = 15000;
+	private static final String EXTRA_MEDIA_CARD = "me.aap.fermata.auto.MEDIA_CARD";
+	private static final int MEDIA_CARD_REQUEST = 0x4D43;
 	private static int instances;
 
 	@Override
@@ -66,9 +69,20 @@ public class CarService extends CarActivityService {
 	static void setMediaCardTarget(@Nullable MediaSessionCallback cb, Class<?> carApp) {
 		if (cb == null) return;
 		Context ctx = FermataApplication.get();
-		Intent i = new Intent(Intent.ACTION_MAIN).setComponent(new ComponentName(ctx, carApp));
-		cb.getSession().setSessionActivity(
-				PendingIntent.getActivity(ctx, carApp.getName().hashCode(), i, FLAG_IMMUTABLE));
+		Intent i = new Intent(Intent.ACTION_MAIN).setComponent(new ComponentName(ctx, carApp))
+				.putExtra(EXTRA_MEDIA_CARD, true);
+		cb.getSession().setSessionActivity(PendingIntent.getActivity(ctx, MEDIA_CARD_REQUEST, i,
+				FLAG_IMMUTABLE | FLAG_UPDATE_CURRENT));
+	}
+
+	/**
+	 * Android Auto ignores the component of the session activity, but it may pass the intent to
+	 * the car app it opens. Then the app continues the service, shown last.
+	 */
+	static boolean isMediaCardIntent(@Nullable Intent i) {
+		if (i == null) return false;
+		Log.i("Car app intent: ", i, ", extras: ", i.getExtras());
+		return i.getBooleanExtra(EXTRA_MEDIA_CARD, false);
 	}
 
 	/**
@@ -78,7 +92,10 @@ public class CarService extends CarActivityService {
 	 */
 	static void scheduleIdleCheck() {
 		FermataApplication.get().getHandler().postDelayed(() -> {
-			if ((instances == 0) && !CarDisplay.get().isOpen()) CarSessions.destroyAll();
+			if ((instances == 0) && !CarDisplay.get().isOpen()) {
+				CarSessions.destroyAll();
+				CarDisplay.get().releaseDisplay();
+			}
 		}, IDLE_TIMEOUT);
 	}
 }

@@ -49,6 +49,7 @@ public final class CarDisplay {
 	private String initialAddon;
 	@Nullable
 	private Class<?> carApp;
+	private boolean showLast;
 	@Nullable
 	private CarInputEditText activeInput;
 	private Cancellable scrollUp = Cancellable.CANCELED;
@@ -97,10 +98,22 @@ public final class CarDisplay {
 	 *
 	 * @param addon the class name of the addon to show, or null to keep the current screen
 	 */
-	public void attach(InputHost session, @Nullable String addon, Class<?> carApp) {
+	public void attach(InputHost session, @Nullable String addon, Class<?> carApp,
+										 boolean mediaCard) {
 		inputHost = session;
 		this.carApp = carApp;
-		if (host != null) host.setMediaCardTarget(carApp);
+		// The media card: continue the service, shown last
+		if (mediaCard) {
+			addon = null;
+			showLast = true;
+		}
+		if (host != null) {
+			host.setMediaCardTarget(carApp);
+			if (mediaCard) {
+				showLast = false;
+				host.showLastSession();
+			}
+		}
 		if (host != null) host.showAddon(addon);
 		else initialAddon = addon;
 	}
@@ -140,6 +153,10 @@ public final class CarDisplay {
 			host.getWindow().getDecorView().post(() -> {
 				if (host != null) host.setContentInsets(insets);
 			});
+			if (showLast) {
+				showLast = false;
+				host.showLastSession();
+			}
 		}
 	}
 
@@ -181,12 +198,20 @@ public final class CarDisplay {
 			h.destroy();
 			CarService.scheduleIdleCheck();
 		}
-		if (vd != null) {
-			vd.release();
-			vd = null;
-		}
+		// The display is kept for the next full screen app: the web views of the sessions are bound
+		// to the display, they were created on, and render with the wrong density on another one
+		if (vd != null) vd.setSurface(null);
 		surface = null;
 		activeInput = null;
+	}
+
+	/**
+	 * Releases the display, when the car is disconnected.
+	 */
+	public void releaseDisplay() {
+		if ((host != null) || (vd == null)) return;
+		vd.release();
+		vd = null;
 	}
 
 	public void menu() {

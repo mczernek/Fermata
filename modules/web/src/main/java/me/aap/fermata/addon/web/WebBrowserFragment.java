@@ -104,7 +104,10 @@ public class WebBrowserFragment extends MainActivityFragment
 		WebSession s = new WebSession(ctx, content);
 		session = s;
 		s.owner = this;
-		if (shared) CarSessions.put(id, s);
+		if (shared) {
+			CarSessions.put(id, s);
+			CarSessions.setLast(id);
+		}
 		holder.addView(content);
 		initContentView(content, state);
 		registerListeners(a);
@@ -171,6 +174,7 @@ public class WebBrowserFragment extends MainActivityFragment
 		if (elsewhere != null) h.removeView(elsewhere);
 		s.context.setBaseContext(requireContext());
 		s.owner = this;
+		CarSessions.setLast(getFragmentId());
 		h.addView(s.content);
 		s.web.hostChanged(pa, a);
 		registerListeners(a);

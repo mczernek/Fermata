@@ -150,6 +150,13 @@ public class MainCarActivity extends CarActivity implements FermataActivity {
 		super.onResume();
 		getActivityDelegate().onSuccess(d ->
 				CarService.setMediaCardTarget(d.getMediaSessionCallback(), getCarService()));
+		// Opened from the media card: continue the service, shown last
+		Intent intent = getIntent();
+		if (CarService.isMediaCardIntent(intent)) {
+			intent.removeExtra("me.aap.fermata.auto.MEDIA_CARD");
+			int last = CarSessions.getLast();
+			if (last != 0) getActivityDelegate().onSuccess(d -> d.post(() -> d.showFragment(last)));
+		}
 		// The full screen app, moved to the small pane, must not show (and play) its page
 		int fs = CarDisplay.get().suspend();
 		CarSessions.Session s = (fs == ID_NULL) ? null : CarSessions.get(fs);

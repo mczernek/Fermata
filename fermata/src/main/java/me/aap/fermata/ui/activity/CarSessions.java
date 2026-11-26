@@ -17,6 +17,7 @@ import me.aap.utils.log.Log;
  */
 public final class CarSessions {
 	private static final SparseArray<Session> sessions = new SparseArray<>();
+	private static int last;
 
 	private CarSessions() {
 	}
@@ -47,6 +48,17 @@ public final class CarSessions {
 		sessions.put(id, s);
 	}
 
+	/**
+	 * The service, shown last in the car. The media card continues it.
+	 */
+	public static void setLast(int id) {
+		last = id;
+	}
+
+	public static int getLast() {
+		return (sessions.get(last) != null) ? last : 0;
+	}
+
 	public static void remove(int id, Session s) {
 		if (sessions.get(id) == s) sessions.remove(id);
 	}
@@ -64,6 +76,7 @@ public final class CarSessions {
 		Log.i("Destroying ", sessions.size(), " car sessions");
 		var all = sessions.clone();
 		sessions.clear();
+		last = 0;
 		for (int i = 0, n = all.size(); i < n; i++) {
 			try {
 				all.valueAt(i).destroy();

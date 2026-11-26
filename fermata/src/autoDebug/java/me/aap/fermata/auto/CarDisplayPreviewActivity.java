@@ -39,7 +39,7 @@ public class CarDisplayPreviewActivity extends AppCompatActivity
 		width = getIntent().getIntExtra("w", 1920);
 		height = getIntent().getIntExtra("h", 720);
 		dpi = getIntent().getIntExtra("dpi", 200);
-		CarDisplay.get().attach(this, getIntent().getStringExtra("addon"), FullScreenCarService.class);
+		CarDisplay.get().attach(this, getIntent().getStringExtra("addon"), FullScreenCarService.class, false);
 
 		var root = new LinearLayout(this);
 		root.setOrientation(LinearLayout.VERTICAL);

@@ -45,6 +45,7 @@ import me.aap.fermata.R;
 import me.aap.fermata.addon.AddonManager;
 import me.aap.fermata.addon.FermataFragmentAddon;
 import me.aap.fermata.media.service.FermataMediaServiceConnection;
+import me.aap.fermata.ui.activity.CarSessions;
 import me.aap.fermata.ui.activity.FermataActivity;
 import me.aap.fermata.ui.activity.MainActivityDelegate;
 import me.aap.utils.async.FutureSupplier;
@@ -201,6 +202,20 @@ final class CarDisplayHost extends ContextThemeWrapper implements FermataActivit
 				if (active) d.onHostShown();
 			});
 		});
+	}
+
+	/**
+	 * Opened from the media card: shows the service, shown last in the car.
+	 */
+	void showLastSession() {
+		resume();
+		delegate.onSuccess(d -> d.post(() -> {
+			int id = CarSessions.getLast();
+			if (!destroyed && (id != 0)) {
+				d.hideActiveMenu();
+				d.showFragment(id);
+			}
+		}));
 	}
 
 	/**
