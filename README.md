@@ -83,8 +83,8 @@ Request upload key reset); the app signing key itself is managed by Google.
   Android Auto to the small pane next to it) with the same hint and pauses its service, if it's
   another one; the same service moves to the split screen app. Android Auto opens the first car
   app of the package it finds for the media card (e.g. the web browser), whatever the session
-  activity says; the session activity carries a marker extra (`CarService.setMediaCardTarget`) and
-  the car app, opened with it, shows the service played last (`CarSessions.getLast()`). The full
+  activity says, with the `MEDIA_SHOW_PLAYBACK_VIEW` action (`CarService.isMediaCardIntent`); the
+  car app, opened with it, shows the service played last (`CarSessions.getLast()`). The full
   screen virtual display is kept, until the car is disconnected: a web view renders with a wrong
   density, when moved to a newer display. The DashCinema home marks the playing
   service with a "Playing" badge. The sessions are destroyed 15 s after the car is disconnected.

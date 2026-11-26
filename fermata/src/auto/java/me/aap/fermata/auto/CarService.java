@@ -31,6 +31,7 @@ public class CarService extends CarActivityService {
 	private static final long IDLE_TIMEOUT = 15000;
 	private static final String EXTRA_MEDIA_CARD = "me.aap.fermata.auto.MEDIA_CARD";
 	private static final int MEDIA_CARD_REQUEST = 0x4D43;
+	private static final String MEDIA_CARD_ACTION = "MEDIA_SHOW_PLAYBACK_VIEW";
 	private static int instances;
 
 	@Override
@@ -76,13 +77,15 @@ public class CarService extends CarActivityService {
 	}
 
 	/**
-	 * Android Auto ignores the component of the session activity, but it may pass the intent to
-	 * the car app it opens. Then the app continues the service, shown last.
+	 * Android Auto ignores the component of the session activity and opens the first car app of
+	 * the package with the MEDIA_SHOW_PLAYBACK_VIEW action. Then the app continues the service,
+	 * shown last.
 	 */
 	static boolean isMediaCardIntent(@Nullable Intent i) {
 		if (i == null) return false;
-		Log.i("Car app intent: ", i, ", extras: ", i.getExtras());
-		return i.getBooleanExtra(EXTRA_MEDIA_CARD, false);
+		Log.i("Car app intent: ", i);
+		// Android Auto opens the car app with its own action, not the session activity intent
+		return MEDIA_CARD_ACTION.equals(i.getAction()) || i.getBooleanExtra(EXTRA_MEDIA_CARD, false);
 	}
 
 	/**

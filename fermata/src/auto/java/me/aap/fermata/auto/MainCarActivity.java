@@ -154,6 +154,7 @@ public class MainCarActivity extends CarActivity implements FermataActivity {
 		Intent intent = getIntent();
 		if (CarService.isMediaCardIntent(intent)) {
 			intent.removeExtra("me.aap.fermata.auto.MEDIA_CARD");
+			intent.setAction(Intent.ACTION_MAIN);
 			int last = CarSessions.getLast();
 			if (last != 0) getActivityDelegate().onSuccess(d -> d.post(() -> d.showFragment(last)));
 		}
