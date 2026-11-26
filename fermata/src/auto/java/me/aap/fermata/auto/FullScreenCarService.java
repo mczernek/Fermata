@@ -61,7 +61,7 @@ public class FullScreenCarService extends CarAppService {
 	@NonNull
 	@Override
 	public Session onCreateSession(@NonNull SessionInfo sessionInfo) {
-		return new FullScreenSession(getInitialAddon());
+		return new FullScreenSession(getInitialAddon(), getClass());
 	}
 
 	private static final class FullScreenSession extends Session
@@ -69,38 +69,31 @@ public class FullScreenCarService extends CarAppService {
 		@Nullable
 		private final String initialAddon;
 
-		FullScreenSession(@Nullable String initialAddon) {
+		private final Class<?> carApp;
+
+		FullScreenSession(@Nullable String initialAddon, Class<?> carApp) {
 			this.initialAddon = initialAddon;
+			this.carApp = carApp;
 			getLifecycle().addObserver(this);
 		}
 
 		@NonNull
 		@Override
 		public Screen onCreateScreen(@NonNull Intent intent) {
-			CarDisplay.get().attach(this, initialAddon);
+			CarDisplay.get().attach(this, initialAddon, carApp);
 			return new DisplayScreen(getCarContext());
 		}
 
 		@Override
 		public void onNewIntent(@NonNull Intent intent) {
 			// The app is opened again, e.g. from the app list
-			CarDisplay.get().attach(this, initialAddon);
+			CarDisplay.get().attach(this, initialAddon, carApp);
 		}
 
 		@Override
 		public void onDestroy(@NonNull LifecycleOwner owner) {
 			Log.i("Full screen session destroyed: ", initialAddon);
 			CarDisplay.get().detach(this);
-		}
-
-		@Override
-		public void finishApp() {
-			Log.i("Closing the full screen app: ", initialAddon);
-			try {
-				getCarContext().finishCarApp();
-			} catch (Exception err) {
-				Log.e(err, "Failed to close the full screen app");
-			}
 		}
 
 		@Override

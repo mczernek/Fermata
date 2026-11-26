@@ -63,6 +63,13 @@ final class WebSession implements CarSessions.Session {
 		}
 	}
 
+	@Override
+	public void pause() {
+		Log.i("Pausing web session ", web.getAddon());
+		web.evaluateJavascript(
+				"document.querySelectorAll('video, audio').forEach(function(m) { m.pause(); })", null);
+	}
+
 	/**
 	 * Removes the listeners. The web view is not destroyed, the phone UI keeps the old behavior.
 	 */

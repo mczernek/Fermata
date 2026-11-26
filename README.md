@@ -79,8 +79,11 @@ Request upload key reset); the app signing key itself is managed by Google.
   (e.g. "Youtube" -> "Youtube Full Screen", or the media card -> DashCinema -> YouTube) moves the
   same page there, with its full screen state, instead of starting a new one, so there is never a
   second page playing. A car app, whose page has been moved away, shows "Open in another car app,
-  tap to continue here". Opening one of the split screen apps closes the full screen app, so it
-  doesn't stay (and play) in the small pane next to it. The DashCinema home marks the playing
+  tap to continue here". Opening one of the split screen apps covers the full screen app (moved by
+  Android Auto to the small pane next to it) with the same hint and pauses its service, if it's
+  another one; the same service moves to the split screen app. The media card opens the car app,
+  shown last (the session activity of the media session points to it, `CarService.setMediaCardTarget`;
+  before, Android Auto picked the first car app of the package, e.g. the web browser). The DashCinema home marks the playing
   service with a "Playing" badge. The sessions are destroyed 15 s after the car is disconnected.
 * No floating button. Its actions are on the navigation panel (`NavPanel`) - Home, Back and Menu
   in one panel, the same on the phone, in the projection based and in the full screen car apps,

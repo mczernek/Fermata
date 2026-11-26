@@ -1,6 +1,5 @@
 package me.aap.fermata.auto;
 
-import static android.app.PendingIntent.FLAG_IMMUTABLE;
 import static android.view.ViewGroup.LayoutParams.MATCH_PARENT;
 import static android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON;
 import static android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN;
@@ -11,7 +10,6 @@ import static me.aap.utils.async.Completed.failed;
 import static me.aap.utils.ui.UiUtils.ID_NULL;
 
 import android.app.Dialog;
-import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Rect;
@@ -20,6 +18,10 @@ import android.os.Handler;
 import android.os.Looper;
 import android.text.TextWatcher;
 import android.view.Display;
+import android.view.Gravity;
+import android.view.ViewGroup;
+import android.widget.LinearLayout;
+import android.widget.TextView;
 import android.view.KeyEvent;
 import android.view.LayoutInflater;
 import android.view.MotionEvent;
@@ -32,20 +34,23 @@ import androidx.annotation.IdRes;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.view.ContextThemeWrapper;
+import androidx.core.content.ContextCompat;
+import androidx.core.content.res.ResourcesCompat;
 import androidx.fragment.app.FragmentController;
 import androidx.fragment.app.FragmentHostCallback;
 import androidx.fragment.app.FragmentManager;
 
 import me.aap.fermata.FermataApplication;
+import me.aap.fermata.R;
 import me.aap.fermata.addon.AddonManager;
 import me.aap.fermata.addon.FermataFragmentAddon;
 import me.aap.fermata.media.service.FermataMediaServiceConnection;
 import me.aap.fermata.ui.activity.FermataActivity;
-import me.aap.fermata.ui.activity.MainActivity;
 import me.aap.fermata.ui.activity.MainActivityDelegate;
 import me.aap.utils.async.FutureSupplier;
 import me.aap.utils.function.Supplier;
 import me.aap.utils.log.Log;
+import me.aap.utils.ui.UiUtils;
 
 /**
  * Hosts the Fermata UI on the {@link CarDisplay} virtual display.
@@ -67,6 +72,8 @@ final class CarDisplayHost extends ContextThemeWrapper implements FermataActivit
 	@IdRes
 	private int initialFragmentId;
 	private boolean destroyed;
+	@Nullable
+	private View suspendedView;
 
 	/**
 	 * @param initialAddon the class name of the addon to show on start, or null
@@ -135,9 +142,9 @@ final class CarDisplayHost extends ContextThemeWrapper implements FermataActivit
 		delegate = completed(d);
 		window.show();
 		d.onActivityCreate(null);
-		// Tapping the media notification on the phone must open the phone UI
-		d.getMediaSessionCallback().getSession().setSessionActivity(PendingIntent.getActivity(this, 0,
-				new Intent(this, MainActivity.class), FLAG_IMMUTABLE));
+		// The media card in the car opens this app
+		Class<?> carApp = CarDisplay.get().getCarApp();
+		if (carApp != null) CarService.setMediaCardTarget(d.getMediaSessionCallback(), carApp);
 		fragments.dispatchActivityCreated();
 		fragments.dispatchStart();
 		fragments.dispatchResume();
@@ -178,6 +185,8 @@ final class CarDisplayHost extends ContextThemeWrapper implements FermataActivit
 	 * @param addon the class name of the addon to show, or null to keep the current screen
 	 */
 	void showAddon(@Nullable String addon) {
+		// Opened from the app list: continue here
+		resume();
 		if (addon == null) {
 			shown();
 			return;
@@ -198,13 +207,66 @@ final class CarDisplayHost extends ContextThemeWrapper implements FermataActivit
 	 * The display is shown again, e.g. the app is opened from the app list.
 	 */
 	void shown() {
-		if (!destroyed) delegate.onSuccess(MainActivityDelegate::onHostShown);
+		if (!destroyed && (suspendedView == null))
+			delegate.onSuccess(MainActivityDelegate::onHostShown);
+	}
+
+	/**
+	 * Covers the content with a hint, see {@link CarDisplay#suspend()}.
+	 */
+	void suspend() {
+		if (destroyed || (suspendedView != null)) return;
+		if (!(window.findViewById(android.R.id.content) instanceof ViewGroup content)) return;
+		Log.i("Full screen app suspended");
+		var v = createSuspendedView();
+		suspendedView = v;
+		content.addView(v, new ViewGroup.LayoutParams(MATCH_PARENT, MATCH_PARENT));
+	}
+
+	void resume() {
+		var v = suspendedView;
+		if (v == null) return;
+		Log.i("Full screen app resumed");
+		suspendedView = null;
+		if (v.getParent() instanceof ViewGroup g) g.removeView(v);
+		shown();
+	}
+
+	private View createSuspendedView() {
+		LinearLayout l = new LinearLayout(this);
+		l.setOrientation(LinearLayout.VERTICAL);
+		l.setGravity(Gravity.CENTER);
+		l.setBackgroundColor(ContextCompat.getColor(this, R.color.dc_ground));
+		l.setClickable(true);
+		l.setOnClickListener(v -> resume());
+
+		TextView title = new TextView(this);
+		title.setText(R.string.car_session_elsewhere);
+		title.setTextColor(ContextCompat.getColor(this, R.color.dc_cream));
+		title.setTextSize(24);
+		title.setGravity(Gravity.CENTER);
+		title.setTypeface(ResourcesCompat.getFont(this, R.font.plus_jakarta_sans_extrabold));
+		l.addView(title);
+
+		TextView sub = new TextView(this);
+		sub.setText(R.string.car_session_elsewhere_sub);
+		sub.setTextColor(ContextCompat.getColor(this, R.color.dc_muted));
+		sub.setTextSize(17);
+		sub.setGravity(Gravity.CENTER);
+		sub.setPadding(0, UiUtils.toIntPx(this, 8), 0, 0);
+		l.addView(sub);
+		return l;
 	}
 
 	@IdRes
 	int getActiveFragmentId() {
 		var d = delegate.peek();
 		return (d != null) ? d.getActiveFragmentId() : ID_NULL;
+	}
+
+	void setMediaCardTarget(Class<?> carApp) {
+		if (!destroyed)
+			delegate.onSuccess(d -> CarService.setMediaCardTarget(d.getMediaSessionCallback(), carApp));
 	}
 
 	void menu() {

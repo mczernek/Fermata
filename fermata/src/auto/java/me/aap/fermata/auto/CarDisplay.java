@@ -48,6 +48,8 @@ public final class CarDisplay {
 	@Nullable
 	private String initialAddon;
 	@Nullable
+	private Class<?> carApp;
+	@Nullable
 	private CarInputEditText activeInput;
 	private Cancellable scrollUp = Cancellable.CANCELED;
 	private long scrollDownTime;
@@ -70,27 +72,21 @@ public final class CarDisplay {
 		void startInput(CarInputEditText et);
 
 		void stopInput(CarInputEditText et);
-
-		/**
-		 * Closes the car app.
-		 */
-		default void finishApp() {
-		}
 	}
 
 	/**
-	 * Closes the full screen app. A split screen app of ours is opened: the full screen app would
-	 * be moved to the small pane next to it, still showing (and playing) its page.
+	 * One of the split screen apps is opened. Android Auto moves the full screen app to the small
+	 * pane next to it (closing it doesn't help: Android Auto opens it again). The full screen app
+	 * shows a hint instead of its content, until it is tapped or opened again.
 	 *
 	 * @return the fragment, shown by the full screen app, or ID_NULL
 	 */
 	@IdRes
-	public int finishApp() {
-		var h = inputHost;
+	public int suspend() {
+		var h = host;
 		if (h == null) return ID_NULL;
-		int id = (host != null) ? host.getActiveFragmentId() : ID_NULL;
-		h.finishApp();
-		return id;
+		h.suspend();
+		return h.getActiveFragmentId();
 	}
 
 	/**
@@ -101,8 +97,10 @@ public final class CarDisplay {
 	 *
 	 * @param addon the class name of the addon to show, or null to keep the current screen
 	 */
-	public void attach(InputHost session, @Nullable String addon) {
+	public void attach(InputHost session, @Nullable String addon, Class<?> carApp) {
 		inputHost = session;
+		this.carApp = carApp;
+		if (host != null) host.setMediaCardTarget(carApp);
 		if (host != null) host.showAddon(addon);
 		else initialAddon = addon;
 	}
@@ -133,10 +131,7 @@ public final class CarDisplay {
 		} else {
 			vd.resize(width, height, dpi);
 			vd.setSurface(surface);
-			if (host != null) {
-				host.setWindowSize(width, height);
-				host.shown();
-			}
+			if (host != null) host.setWindowSize(width, height);
 		}
 
 		if (host == null) {
@@ -167,6 +162,11 @@ public final class CarDisplay {
 		if (split) insets.set(Math.max(0, area.left), 0, Math.max(0, width - area.right), 0);
 		else insets.setEmpty();
 		if (host != null) host.setContentInsets(insets);
+	}
+
+	@Nullable
+	Class<?> getCarApp() {
+		return carApp;
 	}
 
 	public boolean isOpen() {

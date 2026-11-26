@@ -27,6 +27,11 @@ public final class CarSessions {
 		 */
 		void isPlaying(BooleanConsumer result);
 
+		/**
+		 * Pauses the video or audio, playing in the session.
+		 */
+		void pause();
+
 		void destroy();
 	}
 

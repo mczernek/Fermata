@@ -1,5 +1,14 @@
 package me.aap.fermata.auto;
 
+import static android.app.PendingIntent.FLAG_IMMUTABLE;
+
+import android.app.PendingIntent;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+
+import androidx.annotation.Nullable;
+
 import com.google.android.apps.auto.sdk.CarActivity;
 import com.google.android.apps.auto.sdk.CarActivityService;
 
@@ -47,6 +56,19 @@ public class CarService extends CarActivityService {
 		}
 		if (instances == 0) scheduleIdleCheck();
 		super.onDestroy();
+	}
+
+	/**
+	 * Tapping the media card in Android Auto opens the session activity of the media session.
+	 * Android Auto maps it to a car app of the package and, with no exact match, it picks the first
+	 * one it finds (e.g. the web browser). The media card must open the car app, shown last.
+	 */
+	static void setMediaCardTarget(@Nullable MediaSessionCallback cb, Class<?> carApp) {
+		if (cb == null) return;
+		Context ctx = FermataApplication.get();
+		Intent i = new Intent(Intent.ACTION_MAIN).setComponent(new ComponentName(ctx, carApp));
+		cb.getSession().setSessionActivity(
+				PendingIntent.getActivity(ctx, carApp.getName().hashCode(), i, FLAG_IMMUTABLE));
 	}
 
 	/**

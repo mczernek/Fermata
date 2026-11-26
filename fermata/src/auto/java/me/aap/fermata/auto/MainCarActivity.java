@@ -131,6 +131,15 @@ public class MainCarActivity extends CarActivity implements FermataActivity {
 		return d;
 	}
 
+	/**
+	 * The car app of this activity: the enclosing service of the subclasses (e.g.
+	 * YoutubeCarActivityService.Ui).
+	 */
+	private Class<?> getCarService() {
+		Class<?> c = getClass().getEnclosingClass();
+		return ((c != null) && CarService.class.isAssignableFrom(c)) ? c : CarService.class;
+	}
+
 	@Override
 	public int getInitialFragmentId() {
 		return initialFragmentId;
@@ -139,11 +148,21 @@ public class MainCarActivity extends CarActivity implements FermataActivity {
 	@Override
 	public void onResume() {
 		super.onResume();
-		// The full screen app must not stay in the small pane, showing (and playing) its page
-		int fs = CarDisplay.get().finishApp();
-		// E.g. the media card: DashCinema continues the service, that was shown in full screen
-		if ((fs != ID_NULL) && (getInitialAddon() == null) && (CarSessions.get(fs) != null)) {
-			getActivityDelegate().onSuccess(d -> d.post(() -> d.showFragment(fs)));
+		getActivityDelegate().onSuccess(d ->
+				CarService.setMediaCardTarget(d.getMediaSessionCallback(), getCarService()));
+		// The full screen app, moved to the small pane, must not show (and play) its page
+		int fs = CarDisplay.get().suspend();
+		CarSessions.Session s = (fs == ID_NULL) ? null : CarSessions.get(fs);
+		if (s != null) {
+			if (getInitialAddon() == null) {
+				// E.g. the media card: DashCinema continues the service, shown in full screen
+				getActivityDelegate().onSuccess(d -> d.post(() -> d.showFragment(fs)));
+			} else {
+				// Another service: stop the one, playing in full screen. The same: it's moved here.
+				CarDisplayHost.getFragmentId(getInitialAddon()).onSuccess(id -> {
+					if (id != fs) s.pause();
+				});
+			}
 		}
 		getActivityDelegate().onSuccess(MainActivityDelegate::onActivityResume);
 	}

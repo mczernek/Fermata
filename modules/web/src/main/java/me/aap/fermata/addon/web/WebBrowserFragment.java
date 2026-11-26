@@ -180,6 +180,17 @@ public class WebBrowserFragment extends MainActivityFragment
 	}
 
 	/**
+	 * The page, moved here in the full screen mode, must be shown in the video mode. The body
+	 * layout leaves the video mode, when the fragment is changed, i.e. right after the page has
+	 * been moved to a newly created car app.
+	 */
+	private void syncFullScreen(MainActivityDelegate a) {
+		if (!isSessionOwner() || isHidden() || (a.getActiveFragment() != this)) return;
+		FermataChromeClient chrome = session.web.getWebChromeClient();
+		if ((chrome != null) && chrome.isFullScreen() && !a.isVideoMode()) chrome.setFullScreen(a, true);
+	}
+
+	/**
 	 * The session has been moved to another car app. Instead of the page, a hint is shown, tap
 	 * moves the page back here.
 	 */
@@ -303,7 +314,8 @@ public class WebBrowserFragment extends MainActivityFragment
 	}
 
 	protected void registerListeners(MainActivityDelegate a) {
-		a.addBroadcastListener(this, MainActivityListener.ACTIVITY_DESTROY);
+		a.addBroadcastListener(this, MainActivityListener.ACTIVITY_DESTROY |
+				MainActivityListener.FRAGMENT_CHANGED);
 	}
 
 	protected void unregisterListeners(MainActivityDelegate a) {
@@ -313,6 +325,7 @@ public class WebBrowserFragment extends MainActivityFragment
 	@Override
 	public void onActivityEvent(MainActivityDelegate a, long e) {
 		if (e == ACTIVITY_DESTROY) unregisterListeners(a);
+		else if (e == FRAGMENT_CHANGED) a.post(() -> syncFullScreen(a));
 	}
 
 	@Override

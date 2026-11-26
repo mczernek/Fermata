@@ -108,8 +108,11 @@ the split screen app of a service and its full screen app) share the page of a s
 created by the first car app that opens the service, and moved (with its full screen state) to the
 car app where the service is opened next. The others show a hint for that service until
 it is opened there again: a `dc_ground` screen "Open in another car app" (cream, ExtraBold) with
-"Tap to continue here" (`dc_muted`), tap moves the session back. Opening a split screen app closes
-the full screen app (`CarContext.finishCarApp()`), so it never stays in the small pane. Sessions
+"Tap to continue here" (`dc_muted`), tap moves the session back. Opening a split screen app covers
+the whole full screen app with the same hint (`CarDisplay.suspend()`; Android Auto moves it to the
+small pane, and closing it doesn't work: Android Auto opens it again), and pauses its service, if
+it's another one. Tap, or opening the full screen app from the app list, continues there. The
+media card opens the car app shown last. Sessions
 are destroyed 15 s after the last car app is gone. The phone UI keeps its own pages.
 
 ## Screen header (`DcViews`)
