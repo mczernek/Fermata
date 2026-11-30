@@ -14,7 +14,7 @@ release:
   steps:
     - bump appVersionCode (+1) and appVersionName in gradle/libs.versions.toml, commit to mczernek
     - ./build.sh -b # signed AAB into dist/
-    - node scripts/play-publish.mjs --aab dist/<aab> --track internal --notes "<changelog>" # track: owner to confirm
+    - node scripts/play-publish.mjs --aab dist/<aab> --track internal --notes "<changelog>" # internal testing: the most closed track, the one the owner publishes to
     - copy the AAB to ~/Projects/Fermata-releases/
     - git tag v{versionName} && git push origin v{versionName}
 improver: { enabled: true }
