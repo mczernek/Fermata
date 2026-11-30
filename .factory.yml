@@ -10,8 +10,7 @@ e2e:
   schedule: nightly
   suites: [] # built in Phase 4: Argent on the physical Android device
 release:
-  cadence: biweekly
-  day: thursday
+  cadence: on-change # every merge to mczernek ships
   steps:
     - bump appVersionCode (+1) and appVersionName in gradle/libs.versions.toml, commit to mczernek
     - ./build.sh -b # signed AAB into dist/
