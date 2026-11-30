@@ -1,0 +1,22 @@
+# Software factory config for this repo (format: ~/Projects/factory/docs/factory-yml.md). Owner-edited.
+# This is a fork: PRs always target mczernek/Fermata, never the upstream AndreyPavlenko/Fermata.
+base_branch: mczernek
+checks:
+  - ./build.sh # GitHub Actions has never run on this fork, so the local build is the gate
+ci_required: []
+review:
+  max_rounds: 4
+e2e:
+  schedule: nightly
+  suites: [] # built in Phase 4: Argent on the physical Android device
+release:
+  cadence: biweekly
+  day: thursday
+  steps:
+    - bump appVersionCode (+1) and appVersionName in gradle/libs.versions.toml, commit to mczernek
+    - ./build.sh -b # signed AAB into dist/
+    - node scripts/play-publish.mjs --aab dist/<aab> --track internal --notes "<changelog>" # track: owner to confirm
+    - copy the AAB to ~/Projects/Fermata-releases/
+    - git tag v{versionName} && git push origin v{versionName}
+improver: { enabled: true }
+scout: { enabled: true, max_open_proposals: 3 }
