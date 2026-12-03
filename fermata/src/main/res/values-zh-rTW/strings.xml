@@ -215,6 +215,7 @@
     <string name="settings">設定</string>
     <string name="nav_panel_home">首頁</string>
     <string name="nav_panel_back">返回</string>
+    <string name="exit_full_screen">結束全螢幕</string>
     <string name="nav_panel_move">移動面板</string>
     <string name="menu">功能</string>
     <string name="exit">關閉</string>

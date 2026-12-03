@@ -208,6 +208,7 @@
     <string name="settings">Postavke</string>
     <string name="nav_panel_home">Početna</string>
     <string name="nav_panel_back">Natrag</string>
+    <string name="exit_full_screen">Izađi iz cijelog zaslona</string>
     <string name="nav_panel_move">Pomakni ploču</string>
     <string name="menu">Izbornik</string>
     <string name="exit">Izlaz</string>

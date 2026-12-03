@@ -154,6 +154,12 @@ backdrop (`dc_scrim`, tap outside closes). Dialog buttons are at least 56dp tall
 Full screen video of a web site (all the streaming addons and the Web browser) has no overlay of
 ours: no control panel, no title, no navigation panel. The site's player has its own controls
 (quality, captions, ...) and gets all the touches; Back or its own button leaves the full screen.
+The player's button is easy to miss, so the only overlay is an **Exit full screen** pill
+(`ExitFullScreenButton`) in the top start corner of the content area (12dp margin; the top end is
+Android Auto's Menu button in the car, the bottom is the player's seek bar): the NavPanel look
+(translucent `dc_ground`, `dc_line` outline), cream back arrow and ExtraBold 16sp label, 48dp tall.
+It appears when the full screen starts and on every touch or key (the touch that shows it still goes
+to the player), and fades out after 4 s. Tap does the same as Back: back to the page.
 The DashCinema control panel and the navigation panel are only for the media we play ourselves
 (My media, TV).
 

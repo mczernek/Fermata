@@ -208,6 +208,7 @@
     <string name="settings">Ustawienia</string>
     <string name="nav_panel_home">Start</string>
     <string name="nav_panel_back">Wstecz</string>
+    <string name="exit_full_screen">Zamknij pełny ekran</string>
     <string name="nav_panel_move">Przesuń panel</string>
     <string name="menu">Menu</string>
     <string name="exit">Wyjście</string>

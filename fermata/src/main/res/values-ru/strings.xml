@@ -208,6 +208,7 @@
     <string name="settings">Настройки</string>
     <string name="nav_panel_home">Домой</string>
     <string name="nav_panel_back">Назад</string>
+    <string name="exit_full_screen">Выйти из полноэкранного режима</string>
     <string name="nav_panel_move">Переместить панель</string>
     <string name="menu">Меню</string>
     <string name="exit">Выход</string>
