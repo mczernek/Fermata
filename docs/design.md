@@ -115,6 +115,13 @@ it's another one. Tap, or opening the full screen app from the app list, continu
 media card opens the car app shown last. Sessions
 are destroyed 15 s after the last car app is gone. The phone UI keeps its own pages.
 
+The video of the media we play ourselves (My media, TV) is shown in the car app where it has
+been started (`MediaSessionCallback.preferVideoView`, `VideoTargets`): each car app has its own
+video view, and the one of the app where a channel or video was tapped gets the video, also after
+its surface is recreated. The other car apps stay on their list instead of an empty video screen.
+Tapping the playing item in another car app moves the video there. The car always comes before
+the phone.
+
 ## Screen header (`DcViews`)
 
 TV and Settings have no tool bar; they use `DcViews.header()`: an optional round back button,

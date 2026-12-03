@@ -499,7 +499,7 @@ public class VideoView extends FrameLayout
 	@Override
 	public void onActivityEvent(MainActivityDelegate a, long e) {
 		if (handleActivityDestroyEvent(a, e)) {
-			a.getMediaSessionCallback().removeVideoView(this);
+			a.getMediaSessionCallback().forgetVideoView(this);
 			a.getLib().getPrefs().removeBroadcastListener(this);
 		}
 	}

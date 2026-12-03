@@ -185,7 +185,7 @@ public class MediaSessionCallback extends MediaSessionCompat.Callback
 	private boolean tryAnotherEngine;
 	@NonNull
 	private PlaybackStateCompat currentState;
-	private Queue<Prioritized<VideoView>> videoView;
+	private final VideoTargets<VideoView> videoView = new VideoTargets<>();
 	private Queue<Prioritized<MediaSessionCallbackAssistant>> assistants;
 	private FutureSupplier<?> playerTask = completedVoid();
 	private MediaMetadataCompat metadata;
@@ -328,41 +328,42 @@ public class MediaSessionCallback extends MediaSessionCompat.Callback
 	}
 
 	public void addVideoView(VideoView view, int priority) {
-		if (this.videoView == null) {
-			videoView = new PriorityQueue<>(2);
-		} else {
-			for (Prioritized<VideoView> s : videoView) {
-				if (s.obj == view) return;
-			}
-		}
-
-		videoView.add(new Prioritized<>(view, priority));
-		MediaEngine eng = getEngine();
-
-		if (eng != null) {
-			PlayableItem i = eng.getSource();
-			if (i.isVideo()) eng.setVideoView(getVideoView());
-		}
+		if (videoView.add(view, priority)) updateVideoView();
 	}
 
 	public void removeVideoView(VideoView view) {
-		MediaEngine eng = getEngine();
+		if (videoView.remove(view)) updateVideoView();
+	}
 
-		if (removeFromQueue(videoView, view)) {
-			if (videoView.isEmpty()) {
-				videoView = null;
-				if (eng != null) eng.setVideoView(null);
-			} else if (eng != null) {
-				eng.setVideoView(getVideoView());
-			}
-		}
+	/**
+	 * The activity of the view is destroyed: remove it and don't prefer it anymore.
+	 */
+	public void forgetVideoView(VideoView view) {
+		if (videoView.forget(view)) updateVideoView();
+	}
+
+	/**
+	 * Show the video in this view, the one of the activity where the playback is started: of the
+	 * views with the same priority (all the car apps) it gets the video, now or when its surface
+	 * is created.
+	 */
+	public void preferVideoView(VideoView view) {
+		if (videoView.getPreferred() == view) return;
+		videoView.prefer(view);
+		updateVideoView();
 	}
 
 	@Nullable
 	public VideoView getVideoView() {
-		if (videoView == null) return null;
-		Prioritized<VideoView> w = videoView.peek();
-		return (w == null) ? null : w.obj;
+		return videoView.get();
+	}
+
+	private void updateVideoView() {
+		MediaEngine eng = getEngine();
+		if (eng == null) return;
+		PlayableItem i = eng.getSource();
+		if (videoView.isEmpty()) eng.setVideoView(null);
+		else if ((i != null) && i.isVideo()) eng.setVideoView(getVideoView());
 	}
 
 	public void addAssistant(MediaSessionCallbackAssistant a, int priority) {
@@ -473,7 +474,7 @@ public class MediaSessionCallback extends MediaSessionCompat.Callback
 			if (engine == null) return completedVoid();
 
 			playOnPrepared = false;
-			if (i.isVideo() && (videoView != null)) engine.setVideoView(getVideoView());
+			if (i.isVideo() && !videoView.isEmpty()) engine.setVideoView(getVideoView());
 			tryAnotherEngine = true;
 			engine.prepare(i);
 			return completedVoid();
@@ -1114,7 +1115,7 @@ public class MediaSessionCallback extends MediaSessionCompat.Callback
 			if (this.engine != null) {
 				Log.i("Trying another engine: ", this.engine);
 				tryAnotherEngine = false;
-				if (i.isVideo() && (videoView != null)) this.engine.setVideoView(getVideoView());
+				if (i.isVideo() && !videoView.isEmpty()) this.engine.setVideoView(getVideoView());
 				this.engine.prepare(i);
 				return;
 			}
@@ -1265,7 +1266,7 @@ public class MediaSessionCallback extends MediaSessionCompat.Callback
 			setLastPlayed(i, pos);
 		}
 
-		if (i.isVideo() && (videoView != null)) engine.setVideoView(getVideoView());
+		if (i.isVideo() && !videoView.isEmpty()) engine.setVideoView(getVideoView());
 
 		playOnPrepared = true;
 		tryAnotherEngine = true;
