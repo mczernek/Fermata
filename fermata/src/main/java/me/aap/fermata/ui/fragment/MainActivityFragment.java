@@ -69,6 +69,14 @@ public abstract class MainActivityFragment extends ActivityFragment {
 		return false;
 	}
 
+	/**
+	 * Whether the control panel (the media controls at the bottom) is hidden while this fragment is
+	 * active, e.g. the web pages have their own players.
+	 */
+	public boolean isControlPanelHidden() {
+		return false;
+	}
+
 	public boolean isVoiceCommandsSupported() {
 		return false;
 	}
