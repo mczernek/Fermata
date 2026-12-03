@@ -159,6 +159,13 @@ public class MediaSessionCallback extends MediaSessionCompat.Callback
 					ACTION_PLAY_FROM_SEARCH | ACTION_PLAY_FROM_URI | ACTION_SKIP_TO_PREVIOUS |
 					ACTION_SKIP_TO_NEXT | ACTION_SKIP_TO_QUEUE_ITEM | ACTION_REWIND | ACTION_FAST_FORWARD |
 					ACTION_SEEK_TO | ACTION_SET_REPEAT_MODE | ACTION_SET_SHUFFLE_MODE;
+	/**
+	 * Actions of a web page shown on the card: play/pause/stop control the page; the PLAY_FROM_*
+	 * actions stay, so that Android Auto can still start our own playback (browse or voice).
+	 */
+	private static final long EXTERNAL_ACTIONS =
+			ACTION_PLAY | ACTION_STOP | ACTION_PAUSE | ACTION_PLAY_PAUSE | ACTION_PLAY_FROM_MEDIA_ID |
+					ACTION_PLAY_FROM_SEARCH | ACTION_PLAY_FROM_URI;
 	private final Collection<ListenerRef<MediaSessionCallback.Listener>> listeners =
 			new LinkedList<>();
 	private final MediaLib lib;
@@ -1286,7 +1293,7 @@ public class MediaSessionCallback extends MediaSessionCompat.Callback
 		externalPlaying = (st == STATE_PLAYING);
 		if (!session.isActive()) session.setActive(true);
 		session.setPlaybackState(new PlaybackStateCompat.Builder()
-				.setActions(ACTION_PLAY | ACTION_PAUSE | ACTION_PLAY_PAUSE | ACTION_STOP)
+				.setActions(EXTERNAL_ACTIONS)
 				.setState(st, PlaybackStateCompat.PLAYBACK_POSITION_UNKNOWN,
 						(st == STATE_PLAYING) ? 1f : 0f).build());
 	}

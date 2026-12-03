@@ -135,7 +135,9 @@ art (orange, folder) without one.
 The web pages (streaming services other than YouTube, the web browser) don't play through a media
 engine: when a page starts playing (`MediaHook`), the session shows it
 (`MediaSessionCallback.externalStarted`: the page title, the service name, play/pause/stop that
-control the page) until our own playback starts or the page is closed.
+control the page) until our own playback starts or the page is closed. The session keeps
+offering the play-from-media-id/search/URI actions meanwhile, so a TV channel or file can still be
+started from Android Auto's browse UI or by voice.
 
 ## Screen header (`DcViews`)
 
