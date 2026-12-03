@@ -55,6 +55,7 @@ import me.aap.fermata.ui.view.MediaItemListViewAdapter;
 import me.aap.fermata.ui.view.MediaItemMenuHandler;
 import me.aap.fermata.ui.view.MediaItemView;
 import me.aap.fermata.ui.view.MediaItemWrapper;
+import me.aap.fermata.ui.view.VideoView;
 import me.aap.utils.app.App;
 import me.aap.utils.async.Async;
 import me.aap.utils.async.FutureSupplier;
@@ -641,10 +642,17 @@ public abstract class MediaLibFragment extends MainActivityFragment implements M
 			});
 		}
 
+		// The video playing now is shown in another car app: tap moves it to this one
+		private boolean isVideoInAnotherCarApp(MainActivityDelegate a, PlayableItem i) {
+			if (!i.isVideo() || !a.isCarActivityNotMirror()) return false;
+			VideoView v = a.getMediaSessionCallback().getVideoView();
+			return (v != null) && (v != a.getBody().getVideoView());
+		}
+
 		private void onClick(PlayableItem i) {
 			var a = getMainActivity();
 			var cur = a.getCurrentPlayable();
-			if (Objects.equals(cur, i)) return;
+			if (Objects.equals(cur, i) && !isVideoInAnotherCarApp(a, i)) return;
 			a.getBody().playItem(i);
 			getAdapter().getListView().refreshState();
 			if (i.isVideo()) return;

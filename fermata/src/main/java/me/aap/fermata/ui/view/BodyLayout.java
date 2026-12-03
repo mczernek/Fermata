@@ -176,6 +176,8 @@ public class BodyLayout extends SplitLayout
 	public void playItem(MediaLib.PlayableItem i) {
 		startingPlayback.cancel();
 		MainActivityDelegate a = getActivity();
+		// The video is shown where the playback is started, not in another car app
+		if (i.isVideo()) a.getMediaSessionCallback().preferVideoView(getVideoView());
 
 		if (i.isVideo() && !getVideoView().isSurfaceCreated() &&
 				!a.getMediaSessionCallback().hasCustomEngineProvider()) {
@@ -203,7 +205,8 @@ public class BodyLayout extends SplitLayout
 		else if (!f.isVideoModeSupported()) return;
 		MediaEngine eng = a.getMediaServiceBinder().getCurrentEngine();
 
-		if ((newItem == null) || !newItem.isVideo() || (eng == null) || !eng.isSplitModeSupported()) {
+		if ((newItem == null) || !newItem.isVideo() || (eng == null) || !eng.isSplitModeSupported() ||
+				isVideoInAnotherCarApp(a)) {
 			setMode(Mode.FRAME);
 		} else {
 			if (!eng.isVideoModeRequired()) setMode(Mode.FRAME);
@@ -214,6 +217,13 @@ public class BodyLayout extends SplitLayout
 		if ((eng != null) && (newItem != null) && !newItem.isVideo() && (getMode() == Mode.FRAME)) {
 			eng.selectSubtitleStream();
 		}
+	}
+
+	// The video is shown by another car app (the one where it has been started), not here
+	private boolean isVideoInAnotherCarApp(MainActivityDelegate a) {
+		if (!a.isCarActivityNotMirror()) return false;
+		VideoView v = a.getMediaSessionCallback().getVideoView();
+		return (v != null) && (v != getVideoView());
 	}
 
 	@Override
