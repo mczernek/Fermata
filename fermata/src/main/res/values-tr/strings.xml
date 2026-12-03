@@ -208,6 +208,7 @@
     <string name="settings">Ayarlar</string>
     <string name="nav_panel_home">Ana sayfa</string>
     <string name="nav_panel_back">Geri</string>
+    <string name="exit_full_screen">Tam ekrandan çık</string>
     <string name="nav_panel_move">Paneli taşı</string>
     <string name="menu">Menü</string>
     <string name="exit">Çıkış</string>

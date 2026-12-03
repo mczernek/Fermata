@@ -208,6 +208,7 @@
     <string name="settings">Impostazioni</string>
     <string name="nav_panel_home">Home</string>
     <string name="nav_panel_back">Indietro</string>
+    <string name="exit_full_screen">Esci da schermo intero</string>
     <string name="nav_panel_move">Sposta pannello</string>
     <string name="menu">Menù</string>
     <string name="exit">Esci</string>

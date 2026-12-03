@@ -127,6 +127,7 @@ import me.aap.fermata.ui.fragment.SettingsFragment;
 import me.aap.fermata.ui.fragment.SubtitlesFragment;
 import me.aap.fermata.ui.view.BodyLayout;
 import me.aap.fermata.ui.view.ControlPanelView;
+import me.aap.fermata.ui.view.ExitFullScreenButton;
 import me.aap.fermata.ui.view.NavPanel;
 import me.aap.fermata.ui.view.VideoView;
 import me.aap.utils.app.App;
@@ -172,6 +173,7 @@ public class MainActivityDelegate extends ActivityDelegate
 	private ControlPanelView controlPanel;
 	private FloatingButton floatingButton;
 	private NavPanel navPanel;
+	private ExitFullScreenButton exitFullScreen;
 	private ContentLoadingProgressBar progressBar;
 	private FutureSupplier<?> contentLoading;
 	private boolean barsHidden;
@@ -681,6 +683,8 @@ public class MainActivityDelegate extends ActivityDelegate
 			setSystemUiVisibility();
 			keepScreenOn(true);
 			cp.enableVideoMode(v);
+			// Shown at the start, so it's clear how to get back from the full screen
+			if (exitFullScreen != null) exitFullScreen.show();
 		} else {
 			this.videoMode = false;
 			siteVideoMode = false;
@@ -688,6 +692,7 @@ public class MainActivityDelegate extends ActivityDelegate
 			setSystemUiVisibility();
 			keepScreenOn(false);
 			if (cp != null) cp.disableVideoMode();
+			if (exitFullScreen != null) exitFullScreen.hide();
 		}
 
 		if (!checkMirroringMode(false)) {
@@ -753,7 +758,7 @@ public class MainActivityDelegate extends ActivityDelegate
 
 	/**
 	 * A web site's video is in full screen. The site's player has its own controls, so neither the
-	 * control panel nor the navigation panel are shown over it.
+	 * control panel nor the navigation panel are shown over it, only the {@link ExitFullScreenButton}.
 	 */
 	public boolean isSiteVideoMode() {
 		return videoMode && siteVideoMode;
@@ -1116,6 +1121,9 @@ public class MainActivityDelegate extends ActivityDelegate
 		navPanel = new NavPanel(this, !a.isTouchDragSupported());
 		ViewGroup main = a.findViewById(R.id.main_activity);
 		main.addView(navPanel);
+		// The way back from the full screen video of a web site, where the panel is not shown
+		exitFullScreen = new ExitFullScreenButton(this);
+		main.addView(exitFullScreen);
 		initMenus(main);
 		controlPanel.bind(getMediaServiceBinder());
 		if (isNavBarHidden()) navBar.setVisibility(GONE);

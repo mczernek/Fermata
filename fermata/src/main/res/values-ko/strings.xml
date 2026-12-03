@@ -215,6 +215,7 @@
     <string name="settings">설정</string>
     <string name="nav_panel_home">홈</string>
     <string name="nav_panel_back">뒤로</string>
+    <string name="exit_full_screen">전체 화면 종료</string>
     <string name="nav_panel_move">패널 이동</string>
     <string name="menu">메뉴</string>
     <string name="exit">나가기</string>

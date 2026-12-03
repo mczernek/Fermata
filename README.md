@@ -101,7 +101,9 @@ Request upload key reset); the app signing key itself is managed by Google.
   (`MainActivityDelegate.isSiteVideoMode()`, `VideoView.hasOwnControls()`). The touches go to the
   site's own player, so its controls work - e.g. the YouTube quality, speed and captions settings
   (before, the YouTube video view took the touches and showed the Fermata control panel instead).
-  Back or the player's own button leaves the full screen.
+  Back or the player's own button leaves the full screen. So that the way back is obvious, an
+  "Exit full screen" pill (`ExitFullScreenButton`) is shown in the top start corner when the full
+  screen starts and on every touch, and hidden after 4 seconds; tap does the same as Back.
 * YouTube: the automatic full screen on playback clicks the player's own full screen button
   (falls back to the full screen of the player, not the video element, which broke the aspect
   ratio). It can be disabled: YouTube settings -> Open videos in full screen.

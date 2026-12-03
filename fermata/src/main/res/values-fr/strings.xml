@@ -215,6 +215,7 @@
     <string name="settings">Paramètres</string>
     <string name="nav_panel_home">Accueil</string>
     <string name="nav_panel_back">Retour</string>
+    <string name="exit_full_screen">Quitter le plein écran</string>
     <string name="nav_panel_move">Déplacer le panneau</string>
     <string name="menu">Menu</string>
     <string name="exit">Quitter</string>

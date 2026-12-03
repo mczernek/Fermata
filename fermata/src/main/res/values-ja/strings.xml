@@ -215,6 +215,7 @@
     <string name="settings">設定</string>
     <string name="nav_panel_home">ホーム</string>
     <string name="nav_panel_back">戻る</string>
+    <string name="exit_full_screen">全画面表示を終了</string>
     <string name="nav_panel_move">パネルを移動</string>
     <string name="menu">メニュー</string>
     <string name="exit">終了</string>
