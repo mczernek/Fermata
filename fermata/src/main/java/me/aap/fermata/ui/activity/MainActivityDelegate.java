@@ -110,6 +110,7 @@ import me.aap.fermata.media.lib.MediaLib.Item;
 import me.aap.fermata.media.lib.MediaLib.PlayableItem;
 import me.aap.fermata.media.lib.MediaLib.Playlist;
 import me.aap.fermata.media.lib.SearchFolder;
+import me.aap.fermata.media.pref.MediaPrefs;
 import me.aap.fermata.media.pref.PlaybackControlPrefs;
 import me.aap.fermata.media.service.FermataServiceUiBinder;
 import me.aap.fermata.media.service.MediaSessionCallback;
@@ -760,14 +761,15 @@ public class MainActivityDelegate extends ActivityDelegate
 
 	/**
 	 * The media engine of the web site's video in full screen, if the video is played by the media
-	 * session, like YouTube. Null for the other sites, their players are only controlled by the
-	 * pages.
+	 * session, like YouTube, and can be seeked. Null for the other sites, their players are only
+	 * controlled by the pages. Also null while the media session still holds another engine, for
+	 * example a local file played before YouTube's full screen was opened by its own button.
 	 */
 	@Nullable
 	public MediaEngine getSiteVideoEngine() {
 		if (!isSiteVideoMode() || !sessionSiteVideo) return null;
 		MediaEngine eng = getMediaSessionCallback().getEngine();
-		return ((eng != null) && (eng.getSource() != null)) ? eng : null;
+		return ((eng != null) && (eng.getId() == MediaPrefs.MEDIA_ENG_YT) && eng.canSeek()) ? eng : null;
 	}
 
 	public void setContentLoading(FutureSupplier<?> contentLoading) {
