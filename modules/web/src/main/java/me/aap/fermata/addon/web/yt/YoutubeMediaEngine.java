@@ -6,6 +6,7 @@ import static me.aap.utils.async.Completed.completed;
 
 import android.content.Context;
 import android.content.res.Resources;
+import android.graphics.Bitmap;
 import android.media.AudioManager;
 import android.media.MediaMetadata;
 import android.support.v4.media.MediaMetadataCompat;
@@ -27,6 +28,7 @@ import me.aap.fermata.media.lib.MediaLib;
 import me.aap.fermata.media.lib.MediaLib.BrowsableItem;
 import me.aap.fermata.media.lib.MediaLib.PlayableItem;
 import me.aap.fermata.media.service.MediaSessionCallback;
+import me.aap.fermata.media.service.ServiceArt;
 import me.aap.fermata.ui.activity.MainActivityDelegate;
 import me.aap.fermata.ui.view.VideoView;
 import me.aap.utils.async.FutureSupplier;
@@ -104,7 +106,7 @@ class YoutubeMediaEngine implements MediaEngine, OverlayMenu.SelectionHandler {
 		// Paused after another engine (e.g. a TV channel) has started: don't pause that one
 		if (cb.getEngine() != this) return;
 		ignorePause = true;
-		cb.onPause();
+		cb.pauseEngine();
 		ignorePause = false;
 	}
 
@@ -329,6 +331,9 @@ class YoutubeMediaEngine implements MediaEngine, OverlayMenu.SelectionHandler {
 				MediaMetadataCompat.Builder b = new MediaMetadataCompat.Builder();
 				b.putString(MediaMetadataCompat.METADATA_KEY_TITLE, title);
 				b.putLong(MediaMetadata.METADATA_KEY_DURATION, dur);
+				// The media card in the car shows, that YouTube is playing
+				Bitmap art = ServiceArt.get(web.getContext(), web.getAddon().getInfo().className);
+				if (art != null) b.putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, art);
 				return b.build();
 			}));
 		}

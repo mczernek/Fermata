@@ -46,6 +46,7 @@ import java.util.function.Predicate;
 import me.aap.fermata.BuildConfig;
 import me.aap.fermata.FermataApplication;
 import me.aap.fermata.R;
+import me.aap.fermata.media.service.ServiceArt;
 import me.aap.fermata.addon.AddonInfo;
 import me.aap.fermata.addon.AddonManager;
 import me.aap.fermata.addon.FermataAddon;
@@ -255,14 +256,7 @@ public class CarHomeFragment extends MainActivityFragment
 
 	@ColorRes
 	private static int serviceColor(String className) {
-		if (className.endsWith(".YoutubeAddon")) return R.color.dc_youtube;
-		if (className.endsWith(".DisneyAddon")) return R.color.dc_disney;
-		if (className.endsWith(".CanalPlusAddon")) return R.color.dc_canal;
-		if (className.endsWith(".TvpVodAddon")) return R.color.dc_tvp;
-		if (className.endsWith(".PlayerPlAddon")) return R.color.dc_player_pl;
-		if (className.endsWith(".PrimeVideoAddon")) return R.color.dc_prime_video;
-		if (className.endsWith(".WebBrowserAddon")) return R.color.dc_web;
-		return R.color.dc_other;
+		return ServiceArt.serviceColor(className);
 	}
 
 	/**

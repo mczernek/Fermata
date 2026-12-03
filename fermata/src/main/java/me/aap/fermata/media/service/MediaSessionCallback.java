@@ -69,7 +69,6 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.graphics.Bitmap;
-import android.graphics.Color;
 import android.media.AudioManager;
 import android.media.audiofx.BassBoost;
 import android.media.audiofx.Equalizer;
@@ -102,7 +101,8 @@ import java.util.PriorityQueue;
 import java.util.Queue;
 
 import me.aap.fermata.BuildConfig;
-import me.aap.fermata.FermataApplication;
+import me.aap.fermata.addon.AddonManager;
+import me.aap.fermata.addon.MediaLibAddon;
 import me.aap.fermata.R;
 import me.aap.fermata.media.engine.AudioEffects;
 import me.aap.fermata.media.engine.MediaEngine;
@@ -132,7 +132,6 @@ import me.aap.utils.holder.Holder;
 import me.aap.utils.log.Log;
 import me.aap.utils.net.NetServer;
 import me.aap.utils.pref.PreferenceStore;
-import me.aap.utils.ui.UiUtils;
 import me.aap.utils.ui.activity.ActivityDelegate;
 
 /**
@@ -160,6 +159,13 @@ public class MediaSessionCallback extends MediaSessionCompat.Callback
 					ACTION_PLAY_FROM_SEARCH | ACTION_PLAY_FROM_URI | ACTION_SKIP_TO_PREVIOUS |
 					ACTION_SKIP_TO_NEXT | ACTION_SKIP_TO_QUEUE_ITEM | ACTION_REWIND | ACTION_FAST_FORWARD |
 					ACTION_SEEK_TO | ACTION_SET_REPEAT_MODE | ACTION_SET_SHUFFLE_MODE;
+	/**
+	 * Actions of a web page shown on the card: play/pause/stop control the page; the PLAY_FROM_*
+	 * actions stay, so that Android Auto can still start our own playback (browse or voice).
+	 */
+	private static final long EXTERNAL_ACTIONS =
+			ACTION_PLAY | ACTION_STOP | ACTION_PAUSE | ACTION_PLAY_PAUSE | ACTION_PLAY_FROM_MEDIA_ID |
+					ACTION_PLAY_FROM_SEARCH | ACTION_PLAY_FROM_URI;
 	private final Collection<ListenerRef<MediaSessionCallback.Listener>> listeners =
 			new LinkedList<>();
 	private final MediaLib lib;
@@ -197,7 +203,7 @@ public class MediaSessionCallback extends MediaSessionCompat.Callback
 		public void pause() {
 			if (getPlaybackState().getState() != STATE_PLAYING) return;
 			Log.i("Pausing ", getEngine(), ": another stream has started");
-			onPause();
+			pauseEngine();
 		}
 
 		@Override
@@ -213,6 +219,17 @@ public class MediaSessionCallback extends MediaSessionCompat.Callback
 	 */
 	@Nullable
 	private MediaEngine exclusiveStarted;
+	/**
+	 * The stream of a web page, shown by the session instead of the engine's item.
+	 */
+	@Nullable
+	private ExternalPlayback external;
+	private boolean externalPlaying;
+	/**
+	 * The metadata of the engine's item, published again, when the external playback ends.
+	 */
+	@Nullable
+	private MediaMetadataCompat engineMetadata;
 
 	public MediaSessionCallback(FermataMediaService service, MediaSessionCompat session,
 															MediaLib lib,
@@ -303,7 +320,7 @@ public class MediaSessionCallback extends MediaSessionCompat.Callback
 	public void setEngine(MediaEngine engine) {
 		if (this.engine == engine) return;
 		playerTask.cancel();
-		onStop();
+		onStop(true);
 		this.engine = engine;
 	}
 
@@ -395,14 +412,14 @@ public class MediaSessionCallback extends MediaSessionCompat.Callback
 		getEngineManager().setCustomEngineProvider(engineProvider);
 		if (getEngine() != null) {
 			if (isPlaying()) onStop(true).onSuccess(v -> handler.post(this::play));
-			else onStop();
+			else onStop(true);
 		}
 	}
 
 	public void removeCustomEngineProvider(MediaEngineProvider engineProvider) {
 		if (getEngineManager().removeCustomEngineProvider(engineProvider)) {
 			if (isPlaying()) onStop(true).onSuccess(v -> handler.post(this::play));
-			else onStop();
+			else onStop(true);
 		}
 	}
 
@@ -441,7 +458,8 @@ public class MediaSessionCallback extends MediaSessionCompat.Callback
 	}
 
 	public void close() {
-		onStop();
+		external = null;
+		onStop(true);
 		session.setActive(false);
 		lib.getContext().unregisterReceiver(onNoisy);
 		removeBroadcastListeners();
@@ -483,6 +501,11 @@ public class MediaSessionCallback extends MediaSessionCompat.Callback
 
 	@Override
 	public void onPlay() {
+		if (external != null) {
+			external.play();
+			setExternalState(STATE_PLAYING);
+			return;
+		}
 		playerTask.cancel();
 		playerTask = play();
 	}
@@ -570,12 +593,24 @@ public class MediaSessionCallback extends MediaSessionCompat.Callback
 
 	@Override
 	public void onPause() {
+		if (external != null) {
+			external.pause();
+			setExternalState(STATE_PAUSED);
+			return;
+		}
+		pauseEngine();
+	}
+
+	/**
+	 * Pauses the engine, also when the session shows the stream of a web page.
+	 */
+	public void pauseEngine() {
 		PlayableItem i;
 		MediaEngine eng = getEngine();
 		if ((eng == null) || ((i = eng.getSource()) == null)) return;
 
 		if (!eng.canPause()) {
-			onStop();
+			onStop(true);
 			return;
 		}
 
@@ -589,8 +624,25 @@ public class MediaSessionCallback extends MediaSessionCompat.Callback
 		});
 	}
 
+	/**
+	 * Stops the stream, that the session shows: a web page (see {@link ExternalPlayback}) or the
+	 * engine. The internal stops of the engine call {@link #onStop(boolean)}.
+	 */
 	@Override
 	public void onStop() {
+		if (external != null) {
+			ExternalPlayback e = external;
+			e.pause();
+			externalStopped(e);
+			return;
+		}
+		onStop(true);
+	}
+
+	/**
+	 * Stops the engine, also when the session shows the stream of a web page.
+	 */
+	public void stopEngine() {
 		onStop(true);
 	}
 
@@ -951,6 +1003,7 @@ public class MediaSessionCallback extends MediaSessionCompat.Callback
 	}
 
 	private void setPlayingState(MediaEngine engine, boolean playing, long pos, float speed) {
+		if (playing) external = null;
 		PlayableItem i = engine.getSource();
 		BrowsableItemPrefs prefs = i.getParent().getPrefs();
 		int shuffle = prefs.getShufflePref() ? SHUFFLE_MODE_ALL : SHUFFLE_MODE_NONE;
@@ -977,7 +1030,7 @@ public class MediaSessionCallback extends MediaSessionCompat.Callback
 			return getQid.then(qid -> i.getMediaDescription().main().then(dsc -> {
 				if (getCurrentItem() != i) return completedVoid();
 				MediaMetadataCompat.Builder b = new MediaMetadataCompat.Builder(md1);
-				FutureSupplier<MediaMetadataCompat> md2 = buildMetadata(b, md1, dsc);
+				FutureSupplier<MediaMetadataCompat> md2 = buildMetadata(i, b, md1, dsc);
 
 				if (md2.isDone()) {
 					update.get().accept(md2.get(b::build));
@@ -1005,44 +1058,58 @@ public class MediaSessionCallback extends MediaSessionCompat.Callback
 				if (getCurrentItem() != i) return;
 				PlaybackStateCompat s =
 						createPlayingState(i, !isPlaying(), getQid.peek(0L), position, speed);
-				session.setMetadata(m);
+				publishMetadata(m);
 				setPlaybackState(s);
 			}));
 		}
 
 		PlaybackStateCompat s = createPlayingState(i, !playing, getQid.peek(0L), pos, speed);
-		session.setMetadata(md);
+		publishMetadata(md);
 		setPlaybackState(s);
 	}
 
-	private FutureSupplier<MediaMetadataCompat> buildMetadata(MediaMetadataCompat.Builder b,
+	private FutureSupplier<MediaMetadataCompat> buildMetadata(PlayableItem i,
+																														MediaMetadataCompat.Builder b,
 																														MediaMetadataCompat meta,
 																														MediaDescriptionCompat dsc) {
 		ifNotNull(dsc.getTitle(), t -> b.putString(METADATA_KEY_DISPLAY_TITLE, t.toString()));
 		ifNotNull(dsc.getSubtitle(), t -> b.putString(METADATA_KEY_DISPLAY_SUBTITLE, t.toString()));
+		// The artwork, set by the item itself, e.g. YouTube (see ServiceArt)
 		if (meta.getBitmap(METADATA_KEY_ALBUM_ART) != null) return completed(b.build());
 
+		String service = getService(i);
 		String art = meta.getString(METADATA_KEY_ALBUM_ART_URI);
-
-		if (art != null) {
-			b.putString(METADATA_KEY_ALBUM_ART_URI, null);
-			return lib.getBitmap(art).then(bm -> {
-				b.putBitmap(METADATA_KEY_ALBUM_ART, (bm != null) ? bm : getDefaultImage());
-				return completed(b.build());
-			});
-		}
-
 		Uri uri = dsc.getIconUri();
+		if (art == null) art = (uri != null) ? uri.toString() : null;
+		if (art != null) b.putString(METADATA_KEY_ALBUM_ART_URI, null);
 
-		if (uri != null) {
-			return lib.getBitmap(uri.toString()).then(bm -> {
-				b.putBitmap(METADATA_KEY_ALBUM_ART, (bm != null) ? bm : getDefaultImage());
-				return completed(b.build());
-			});
+		if (art == null) {
+			b.putBitmap(METADATA_KEY_ALBUM_ART, getServiceArt(service, null));
+			return completed(b.build());
 		}
 
-		b.putBitmap(METADATA_KEY_ALBUM_ART, getDefaultImage());
-		return completed(b.build());
+		return lib.getBitmap(art).then(bm -> {
+			b.putBitmap(METADATA_KEY_ALBUM_ART, getServiceArt(service, bm));
+			return completed(b.build());
+		});
+	}
+
+	/**
+	 * @return the service, the item belongs to: an addon (TV) or My media
+	 */
+	private static String getService(PlayableItem i) {
+		MediaLibAddon a = AddonManager.get().getMediaLibAddon(i);
+		return (a != null) ? a.getInfo().className : ServiceArt.MY_MEDIA;
+	}
+
+	/**
+	 * The artwork of the media card in the car, so it shows, what's playing: My media keeps the cover
+	 * of the item, TV shows the channel logo on the TV color (see {@link ServiceArt}).
+	 */
+	private Bitmap getServiceArt(String service, @Nullable Bitmap art) {
+		if (service.equals(ServiceArt.MY_MEDIA)) return (art != null) ? art : getDefaultImage();
+		Bitmap bm = ServiceArt.withLogo(lib.getContext(), service, art);
+		return (bm != null) ? bm : getDefaultImage();
 	}
 
 	@Override
@@ -1125,7 +1192,7 @@ public class MediaSessionCallback extends MediaSessionCompat.Callback
 				.setState(STATE_ERROR, 0, 1.0f)
 				.setErrorMessage(PlaybackStateCompat.ERROR_CODE_UNKNOWN_ERROR, msg).build();
 		setPlaybackState(state);
-		onStop();
+		onStop(true);
 	}
 
 	@Override
@@ -1135,7 +1202,7 @@ public class MediaSessionCallback extends MediaSessionCompat.Callback
 			return;
 
 		if (text == null) {
-			session.setMetadata(metadata);
+			publishMetadata(metadata);
 			return;
 		}
 
@@ -1168,7 +1235,67 @@ public class MediaSessionCallback extends MediaSessionCompat.Callback
 
 	private void setMetadata(MediaMetadataCompat metadata) {
 		this.metadata = metadata;
-		session.setMetadata(metadata);
+		publishMetadata(metadata);
+	}
+
+	private void publishMetadata(MediaMetadataCompat md) {
+		engineMetadata = md;
+		if (external == null) session.setMetadata(md);
+	}
+
+	/**
+	 * A stream, that is not played by a media engine: the video or audio of a web page (a streaming
+	 * service, the web browser). While it's the last one started, the session (the media card in the
+	 * car, see {@link ServiceArt}) shows it and its play/pause/stop controls control it.
+	 */
+	public interface ExternalPlayback {
+		void play();
+
+		void pause();
+	}
+
+	/**
+	 * The stream has started playing: the session shows it.
+	 *
+	 * @param md the title and the artwork of the service
+	 */
+	public void externalStarted(ExternalPlayback p, MediaMetadataCompat md) {
+		external = p;
+		session.setMetadata(md);
+		setExternalState(STATE_PLAYING);
+	}
+
+	/**
+	 * The stream has been paused, e.g. on the page.
+	 */
+	public void externalPaused(ExternalPlayback p) {
+		if (external == p) setExternalState(STATE_PAUSED);
+	}
+
+	/**
+	 * The stream is gone, e.g. the page is closed: the session shows the engine's item again.
+	 */
+	public void externalStopped(ExternalPlayback p) {
+		if (external != p) return;
+		external = null;
+		if (engineMetadata != null) session.setMetadata(engineMetadata);
+		session.setPlaybackState(currentState);
+	}
+
+	/**
+	 * Whether the session shows the stream of a web page, that is playing.
+	 */
+	public boolean isExternalPlaying() {
+		return (external != null) && externalPlaying;
+	}
+
+	private void setExternalState(int st) {
+		externalPlaying = (st == STATE_PLAYING);
+		if (!session.isActive()) session.setActive(true);
+		session.setPlaybackState(new PlaybackStateCompat.Builder()
+				.setActions(EXTERNAL_ACTIONS)
+				.setState(st, PlaybackStateCompat.PLAYBACK_POSITION_UNKNOWN,
+						(st == STATE_PLAYING) ? 1f : 0f).build());
 	}
 
 	@Override
@@ -1179,7 +1306,7 @@ public class MediaSessionCallback extends MediaSessionCompat.Callback
 			case AUDIOFOCUS_GAIN:
 				if (playOnAudioFocus) {
 					playOnAudioFocus = false;
-					onPlay();
+					if (external == null) onPlay();
 				} else if (isMuted) {
 					isMuted = false;
 					var eng = getEngine();
@@ -1199,7 +1326,7 @@ public class MediaSessionCallback extends MediaSessionCompat.Callback
 			default:
 				if (isPlaying()) {
 					playOnAudioFocus = true;
-					onPause();
+					pauseEngine();
 				}
 
 				break;
@@ -1306,6 +1433,19 @@ public class MediaSessionCallback extends MediaSessionCompat.Callback
 
 	private void setPlaybackState(PlaybackStateCompat state) {
 		currentState = state;
+		int st = state.getState();
+		if ((st == STATE_PLAYING) || (st == STATE_CONNECTING)) {
+			// Our own playback replaces the stream of a web page
+			if ((external != null) && (engineMetadata != null)) session.setMetadata(engineMetadata);
+			external = null;
+		} else if (external != null) {
+			// E.g. the engine paused by the web page, that has started: the session shows the page
+			service.updateNotification(st, getCurrentItem());
+			fireBroadcastEvent(l -> l.onPlaybackStateChanged(this, state));
+			exclusiveStarted = null;
+			stopTimer();
+			return;
+		}
 		// A stop or engine switch deactivates the session. Publish resumed playback
 		// through an active session so system media controls can discover it again.
 		if ((state.getState() == STATE_PLAYING) && !session.isActive()) {
@@ -1571,23 +1711,11 @@ public class MediaSessionCallback extends MediaSessionCompat.Callback
 
 	private Bitmap defaultImage;
 
+	/**
+	 * The artwork of My media without a cover. The notification shows a video/audio icon instead.
+	 */
 	private Bitmap getDefaultImage() {
-		if (defaultImage == null) {
-			try {
-				var app = FermataApplication.get();
-				var d = app.getPackageManager().getApplicationIcon(app.getPackageName());
-				var res = app.getResources();
-				int nw = res.getDimensionPixelSize(android.R.dimen.notification_large_icon_width);
-				int nh = res.getDimensionPixelSize(android.R.dimen.notification_large_icon_height);
-				int iw = d.getIntrinsicWidth();
-				int ih = d.getIntrinsicHeight();
-				float squeeze = Math.min(nw / Math.max(1f, iw), nh / Math.max(1f, ih)) * 0.8f;
-				defaultImage = UiUtils.drawBitmap(d, Color.TRANSPARENT, Color.TRANSPARENT,
-						0, 0, squeeze);
-			} catch (Exception ex) {
-				Log.e(ex, "Failed to get application icon");
-			}
-		}
+		if (defaultImage == null) defaultImage = ServiceArt.get(lib.getContext(), ServiceArt.MY_MEDIA);
 		return defaultImage;
 	}
 
@@ -1655,7 +1783,7 @@ public class MediaSessionCallback extends MediaSessionCompat.Callback
 
 		@Override
 		public void run() {
-			if (playbackTimer == this) onStop();
+			if (playbackTimer == this) onStop(true);
 		}
 	}
 }
