@@ -97,6 +97,7 @@ import me.aap.fermata.addon.FermataActivityAddon;
 import me.aap.fermata.addon.FermataAddon;
 import me.aap.fermata.addon.FermataFragmentAddon;
 import me.aap.fermata.addon.MediaLibAddon;
+import me.aap.fermata.media.engine.MediaEngine;
 import me.aap.fermata.media.engine.MediaEngineManager;
 import me.aap.fermata.media.lib.AtvInterface;
 import me.aap.fermata.media.lib.DefaultMediaLib;
@@ -175,6 +176,10 @@ public class MainActivityDelegate extends ActivityDelegate
 	private boolean barsHidden;
 	private boolean videoMode;
 	private boolean siteVideoMode;
+	/**
+	 * The site's video is played by the media session (YouTube), see {@link #getSiteVideoEngine()}.
+	 */
+	private boolean sessionSiteVideo;
 	private int brightness = 255;
 	private SpeechListener speechListener;
 	private VoiceCommandHandler voiceCommandHandler;
@@ -670,6 +675,7 @@ public class MainActivityDelegate extends ActivityDelegate
 			this.videoMode = true;
 			// A web site's player (v == null, or a view with its own controls): no overlay
 			siteVideoMode = (v == null) || v.hasOwnControls();
+			sessionSiteVideo = (v != null) && v.hasOwnControls();
 			if (siteVideoMode && (navPanel != null)) navPanel.hide();
 			setSystemUiVisibility();
 			keepScreenOn(true);
@@ -677,6 +683,7 @@ public class MainActivityDelegate extends ActivityDelegate
 		} else {
 			this.videoMode = false;
 			siteVideoMode = false;
+			sessionSiteVideo = false;
 			setSystemUiVisibility();
 			keepScreenOn(false);
 			if (cp != null) cp.disableVideoMode();
@@ -749,6 +756,18 @@ public class MainActivityDelegate extends ActivityDelegate
 	 */
 	public boolean isSiteVideoMode() {
 		return videoMode && siteVideoMode;
+	}
+
+	/**
+	 * The media engine of the web site's video in full screen, if the video is played by the media
+	 * session, like YouTube. Null for the other sites, their players are only controlled by the
+	 * pages.
+	 */
+	@Nullable
+	public MediaEngine getSiteVideoEngine() {
+		if (!isSiteVideoMode() || !sessionSiteVideo) return null;
+		MediaEngine eng = getMediaSessionCallback().getEngine();
+		return ((eng != null) && (eng.getSource() != null)) ? eng : null;
 	}
 
 	public void setContentLoading(FutureSupplier<?> contentLoading) {

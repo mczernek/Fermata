@@ -157,6 +157,12 @@ ours: no control panel, no title, no navigation panel. The site's player has its
 The DashCinema control panel and the navigation panel are only for the media we play ourselves
 (My media, TV).
 
+In the full screen car apps Android Auto reports only how far a finger has moved, not where it
+is, so a drag can't grab the site's seek bar. A horizontal drag over the full screen YouTube
+video seeks it instead, like its seek bar: across the whole screen is the whole video, and the
+video follows the finger while it moves (`CarDisplay`, `DragSeek`). Other drags are passed on to
+the page, starting at the center of the screen.
+
 Only one stream plays at a time (`ExclusivePlayback`), on the phone and in the car: when a page
 of a service (or the Web browser) starts playing sound, the pages of all the other services and
 the media session (My media, TV, YouTube) are paused; when the media session starts, all the
