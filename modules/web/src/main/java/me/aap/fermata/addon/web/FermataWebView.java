@@ -37,6 +37,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import me.aap.fermata.BuildConfig;
+import me.aap.fermata.media.service.ExclusivePlayback;
 import me.aap.fermata.ui.activity.FermataActivity;
 import me.aap.fermata.ui.activity.MainActivityDelegate;
 import me.aap.fermata.ui.activity.MainActivityListener;
@@ -59,6 +60,21 @@ public class FermataWebView extends WebView
 	private WebBrowserAddon addon;
 	private FermataWebClient webClient;
 	private FermataChromeClient chrome;
+	private boolean mediaHookInstalled;
+	/**
+	 * Only one stream at a time: the page is paused, when another one starts.
+	 */
+	private final ExclusivePlayback.Player player = new ExclusivePlayback.Player() {
+		@Override
+		public void pause() {
+			pauseMedia();
+		}
+
+		@Override
+		public boolean isSource(Object source) {
+			return (source == this) || (source == FermataWebView.this) || isMediaEngine(source);
+		}
+	};
 
 	public FermataWebView(Context context) {
 		this(context, null);
@@ -94,6 +110,8 @@ public class FermataWebView extends WebView
 		s.setJavaScriptCanOpenWindowsAutomatically(true);
 
 		addJavascriptInterface(createJsInterface(), FermataJsInterface.NAME);
+		mediaHookInstalled = MediaHook.install(this);
+		ExclusivePlayback.register(player);
 		CookieManager.getInstance().setAcceptThirdPartyCookies(this, true);
 
 		addon.getPreferenceStore().addBroadcastListener(this);
@@ -101,6 +119,42 @@ public class FermataWebView extends WebView
 
 		setDesktopMode(addon, false);
 		setForceDark(addon, false);
+	}
+
+	/**
+	 * A video or audio of the page has started: the other streams are paused.
+	 */
+	void mediaPlaying() {
+		ExclusivePlayback.started(player);
+	}
+
+	/**
+	 * Pauses all the videos and audios of the page, including its frames.
+	 */
+	public void pauseMedia() {
+		Log.i("Pausing the media of ", getAddon());
+		evaluateJavascript(MediaHook.PAUSE_JS, null);
+	}
+
+	/**
+	 * Whether the media engine (see {@link me.aap.fermata.media.engine.MediaEngine}) plays this
+	 * page, like the YouTube engine.
+	 */
+	protected boolean isMediaEngine(Object engine) {
+		return false;
+	}
+
+	/**
+	 * Injects the media script, where it can't be added at the document start.
+	 */
+	void injectMediaHook() {
+		if (!mediaHookInstalled) evaluateJavascript(MediaHook.HOOK_JS, null);
+	}
+
+	@Override
+	public void destroy() {
+		ExclusivePlayback.unregister(player);
+		super.destroy();
 	}
 
 	@Override
