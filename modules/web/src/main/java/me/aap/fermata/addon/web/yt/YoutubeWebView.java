@@ -61,6 +61,11 @@ public class YoutubeWebView extends FermataWebView {
 	}
 
 	@Override
+	protected boolean isMediaEngine(Object engine) {
+		return (js != null) && (js.getEngine() == engine);
+	}
+
+	@Override
 	public YoutubeAddon getAddon() {
 		return (YoutubeAddon) super.getAddon();
 	}

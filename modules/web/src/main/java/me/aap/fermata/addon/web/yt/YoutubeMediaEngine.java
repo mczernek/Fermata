@@ -97,10 +97,12 @@ class YoutubeMediaEngine implements MediaEngine, OverlayMenu.SelectionHandler {
 	void ended() {
 		current = end;
 		qualityUrl = null;
-		cb.onEngineEnded(this);
+		if (cb.getEngine() == this) cb.onEngineEnded(this);
 	}
 
 	void paused() {
+		// Paused after another engine (e.g. a TV channel) has started: don't pause that one
+		if (cb.getEngine() != this) return;
 		ignorePause = true;
 		cb.onPause();
 		ignorePause = false;

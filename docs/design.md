@@ -157,6 +157,12 @@ ours: no control panel, no title, no navigation panel. The site's player has its
 The DashCinema control panel and the navigation panel are only for the media we play ourselves
 (My media, TV).
 
+Only one stream plays at a time (`ExclusivePlayback`), on the phone and in the car: when a page
+of a service (or the Web browser) starts playing sound, the pages of all the other services and
+the media session (My media, TV, YouTube) are paused; when the media session starts, all the
+pages are paused, except the one it plays (YouTube). The pages report it with a script added to
+every frame (`MediaHook`); muted previews do not count. Nothing is resumed automatically.
+
 Video keeps its aspect ratio. VLC doesn't report the video layout for streams: the surface gets
 the ratio of the video track, 16:9 until the track is known.
 

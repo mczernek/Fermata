@@ -189,6 +189,30 @@ public class MediaSessionCallback extends MediaSessionCompat.Callback
 	private Queue<Prioritized<MediaSessionCallbackAssistant>> assistants;
 	private FutureSupplier<?> playerTask = completedVoid();
 	private MediaMetadataCompat metadata;
+	/**
+	 * The media session as one of the {@link ExclusivePlayback} players, held here strongly.
+	 */
+	private final ExclusivePlayback.Player exclusivePlayer = new ExclusivePlayback.Player() {
+		@Override
+		public void pause() {
+			if (getPlaybackState().getState() != STATE_PLAYING) return;
+			Log.i("Pausing ", getEngine(), ": another stream has started");
+			onPause();
+		}
+
+		@Override
+		public boolean isSource(Object source) {
+			MediaEngine eng = getEngine();
+			if ((source == this) || ((eng != null) && (source == eng))) return true;
+			// E.g. the YouTube page, playing via its own engine
+			return (eng != null) && (source instanceof ExclusivePlayback.Player p) && p.isSource(eng);
+		}
+	};
+	/**
+	 * The engine, that has been reported to {@link ExclusivePlayback} as started.
+	 */
+	@Nullable
+	private MediaEngine exclusiveStarted;
 
 	public MediaSessionCallback(FermataMediaService service, MediaSessionCompat session,
 															MediaLib lib,
@@ -248,6 +272,7 @@ public class MediaSessionCallback extends MediaSessionCompat.Callback
 			}
 		};
 		ctx.registerReceiver(onNoisy, new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY));
+		ExclusivePlayback.register(exclusivePlayer);
 	}
 
 	public Context getContext() {
@@ -419,6 +444,7 @@ public class MediaSessionCallback extends MediaSessionCompat.Callback
 		session.setActive(false);
 		lib.getContext().unregisterReceiver(onNoisy);
 		removeBroadcastListeners();
+		ExclusivePlayback.unregister(exclusivePlayer);
 		metadata = null;
 	}
 
@@ -1291,12 +1317,19 @@ public class MediaSessionCallback extends MediaSessionCompat.Callback
 		if (state.getState() == STATE_PLAYING) {
 			MediaEngine engine = getEngine();
 			if (engine == null) {
+				exclusiveStarted = null;
 				stopTimer();
 				return;
+			}
+			if (exclusiveStarted != engine) {
+				// Only one stream at a time: pause the web pages, playing in the background
+				exclusiveStarted = engine;
+				ExclusivePlayback.started(engine);
 			}
 			PlayableItem i = engine.getSource();
 			if (i.isTimerRequired()) startTimer(i, state.getPosition(), state.getPlaybackSpeed());
 		} else {
+			exclusiveStarted = null;
 			stopTimer();
 		}
 	}

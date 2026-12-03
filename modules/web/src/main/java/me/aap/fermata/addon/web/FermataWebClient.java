@@ -51,6 +51,7 @@ public class FermataWebClient extends WebViewClientCompat {
 
 		super.onPageFinished(view, url);
 		((FermataWebView) view).hideKeyboard();
+		v.injectMediaHook();
 		v.pageLoaded(url);
 		f.onSuccess(a -> a.fireBroadcastEvent(FRAGMENT_CONTENT_CHANGED));
 	}
