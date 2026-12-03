@@ -162,6 +162,9 @@ It appears when the full screen starts and on every touch or key (the touch that
 to the player), and fades out after 4 s. Tap does the same as Back: back to the page.
 The DashCinema control panel and the navigation panel are only for the media we play ourselves
 (My media, TV).
+The control panel (bottom media controls) is never shown on the page of a streaming service or the
+Web browser, not even while its media plays through our media session (YouTube): the site has its
+own player (`MainActivityFragment.isControlPanelHidden()`, true for `WebBrowserFragment`).
 
 In the full screen car apps Android Auto reports only how far a finger has moved, not where it
 is, so a drag can't grab the site's seek bar. A horizontal drag over the full screen YouTube

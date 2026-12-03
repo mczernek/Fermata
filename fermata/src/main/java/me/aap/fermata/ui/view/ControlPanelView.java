@@ -45,6 +45,7 @@ import me.aap.fermata.media.service.MediaSessionCallback;
 import me.aap.fermata.ui.activity.MainActivityDelegate;
 import me.aap.fermata.ui.activity.MainActivityListener;
 import me.aap.fermata.ui.activity.MainActivityPrefs;
+import me.aap.fermata.ui.fragment.MainActivityFragment;
 import me.aap.utils.async.FutureSupplier;
 import me.aap.utils.function.BooleanSupplier;
 import me.aap.utils.function.DoubleSupplier;
@@ -56,6 +57,7 @@ import me.aap.utils.pref.PreferenceStore.Pref;
 import me.aap.utils.text.SharedTextBuilder;
 import me.aap.utils.text.TextUtils;
 import me.aap.utils.ui.UiUtils;
+import me.aap.utils.ui.fragment.ActivityFragment;
 import me.aap.utils.ui.menu.OverlayMenu;
 import me.aap.utils.ui.menu.OverlayMenuItem;
 import me.aap.utils.ui.view.GestureListener;
@@ -81,6 +83,11 @@ public class ControlPanelView extends ConstraintLayout
 	private View gestureSource;
 	private TextView playbackTimer;
 	private long scrollStamp;
+	/**
+	 * The active fragment shows a web page (a streaming service or the Web browser): the site has
+	 * its own player and controls, so this panel is not shown there.
+	 */
+	private boolean pageHidden;
 
 	public ControlPanelView(Context context, AttributeSet attrs) {
 		super(context, attrs, R.attr.appControlPanelStyle);
@@ -95,7 +102,7 @@ public class ControlPanelView extends ConstraintLayout
 		ta.recycle();
 
 		MainActivityDelegate a = getActivity();
-		a.addBroadcastListener(this, ACTIVITY_DESTROY);
+		a.addBroadcastListener(this, ACTIVITY_DESTROY | FRAGMENT_CHANGED);
 		a.getPrefs().addBroadcastListener(this);
 
 		ViewGroup g = findViewById(R.id.show_hide_bars);
@@ -214,6 +221,10 @@ public class ControlPanelView extends ConstraintLayout
 		if (visibility == VISIBLE) {
 			mask |= MASK_VISIBLE;
 			if ((mask & MASK_VIDEO_MODE) != 0) return;
+			if (!isShownOutsideVideoMode(mask, pageHidden)) {
+				checkPlaybackTimer(a);
+				return;
+			}
 
 			super.setVisibility(VISIBLE);
 
@@ -268,7 +279,7 @@ public class ControlPanelView extends ConstraintLayout
 		mask &= ~MASK_VIDEO_MODE;
 		a.getFloatingButton().setVisibility(VISIBLE);
 
-		if ((mask & MASK_VISIBLE) == 0) {
+		if (!isShownOutsideVideoMode(mask, pageHidden)) {
 			super.setVisibility(GONE);
 			a.setBarsHidden(false);
 		} else {
@@ -444,7 +455,46 @@ public class ControlPanelView extends ConstraintLayout
 		if (handleActivityDestroyEvent(a, e)) {
 			a.getMediaServiceBinder().unbind();
 			a.getPrefs().removeBroadcastListener(this);
+		} else if (e == FRAGMENT_CHANGED) {
+			setPageHidden(a, isHiddenBy(a.getActiveFragment()));
 		}
+	}
+
+	/**
+	 * Whether the panel is hidden while the fragment is active: the pages of the streaming
+	 * services and the Web browser have their own players, the panel is only for the media we
+	 * play ourselves.
+	 */
+	static boolean isHiddenBy(@Nullable ActivityFragment f) {
+		return (f instanceof MainActivityFragment mf) && mf.isControlPanelHidden();
+	}
+
+	/**
+	 * Whether the panel is shown, when not in the video mode: something is playing (the binder
+	 * made the panel visible) and the active fragment doesn't hide it.
+	 */
+	static boolean isShownOutsideVideoMode(byte mask, boolean pageHidden) {
+		return ((mask & MASK_VISIBLE) != 0) && !pageHidden;
+	}
+
+	private void setPageHidden(MainActivityDelegate a, boolean hidden) {
+		if (pageHidden == hidden) return;
+		pageHidden = hidden;
+		// The video mode shows and hides the panel itself, disableVideoMode() checks pageHidden
+		if ((mask & MASK_VIDEO_MODE) != 0) return;
+
+		if (isShownOutsideVideoMode(mask, hidden)) {
+			super.setVisibility(VISIBLE);
+			if (a.getPrefs().getHideBarsPref(a)) a.setBarsHidden(true);
+		} else {
+			if (hasFocus()) clearFocus();
+			super.setVisibility(GONE);
+			a.getFloatingButton().setVisibility(VISIBLE);
+			if (a.isBarsHidden()) a.setBarsHidden(false);
+		}
+
+		setShowHideBarsIcon(a);
+		checkPlaybackTimer(a);
 	}
 
 	@Override

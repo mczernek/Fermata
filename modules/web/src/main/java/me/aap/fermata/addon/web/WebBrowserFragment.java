@@ -70,6 +70,15 @@ public class WebBrowserFragment extends MainActivityFragment
 	}
 
 	/**
+	 * The pages of the streaming services and the Web browser have their own players and controls,
+	 * the control panel is only for the media we play ourselves (My media, TV).
+	 */
+	@Override
+	public boolean isControlPanelHidden() {
+		return true;
+	}
+
+	/**
 	 * The fragment view only holds the web page ({@link #createContentView}). In the car the page
 	 * is shared by all the car apps ({@link CarSessions}) and moved to the app, where it's shown.
 	 */
