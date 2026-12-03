@@ -15,6 +15,8 @@ import static me.aap.fermata.addon.web.FermataJsInterface.JS_EVENT;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.content.res.Configuration;
+import android.graphics.Bitmap;
+import android.support.v4.media.MediaMetadataCompat;
 import android.text.Editable;
 import android.util.AttributeSet;
 import android.view.KeyEvent;
@@ -37,7 +39,11 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import me.aap.fermata.BuildConfig;
+import me.aap.fermata.FermataApplication;
+import me.aap.fermata.addon.AddonInfo;
 import me.aap.fermata.media.service.ExclusivePlayback;
+import me.aap.fermata.media.service.MediaSessionCallback;
+import me.aap.fermata.media.service.ServiceArt;
 import me.aap.fermata.ui.activity.FermataActivity;
 import me.aap.fermata.ui.activity.MainActivityDelegate;
 import me.aap.fermata.ui.activity.MainActivityListener;
@@ -75,6 +81,24 @@ public class FermataWebView extends WebView
 			return (source == this) || (source == FermataWebView.this) || isMediaEngine(source);
 		}
 	};
+
+	/**
+	 * The stream of the page, shown by the media session (the media card in the car).
+	 */
+	private final MediaSessionCallback.ExternalPlayback external =
+			new MediaSessionCallback.ExternalPlayback() {
+				@Override
+				public void play() {
+					evaluateJavascript(MediaHook.RESUME_JS, null);
+				}
+
+				@Override
+				public void pause() {
+					pauseMedia();
+				}
+			};
+	@Nullable
+	private MediaSessionCallback sessionCb;
 
 	public FermataWebView(Context context) {
 		this(context, null);
@@ -126,6 +150,49 @@ public class FermataWebView extends WebView
 	 */
 	void mediaPlaying() {
 		ExclusivePlayback.started(player);
+		if (usesMediaEngine()) return;
+		// The media card in the car shows the service, that is playing
+		getActivity().onSuccess(a -> {
+			MediaSessionCallback cb = a.getMediaSessionCallback();
+			MediaMetadataCompat md = createMetadata();
+			if (md == null) return;
+			sessionCb = cb;
+			cb.externalStarted(external, md);
+		});
+	}
+
+	/**
+	 * Nothing of the page is playing anymore.
+	 */
+	void mediaPaused() {
+		if (sessionCb != null) sessionCb.externalPaused(external);
+	}
+
+	/**
+	 * Whether the page is played by a media engine, that reports it to the media session itself,
+	 * like the YouTube engine.
+	 */
+	protected boolean usesMediaEngine() {
+		return false;
+	}
+
+	@Nullable
+	private MediaMetadataCompat createMetadata() {
+		WebBrowserAddon a = getAddon();
+		if (a == null) return null;
+		AddonInfo info = a.getInfo();
+		// The activity's context: in the language of the app
+		String name = getContext().getString(info.addonName);
+		String title = getTitle();
+		if ((title == null) || title.isBlank()) title = name;
+		MediaMetadataCompat.Builder b = new MediaMetadataCompat.Builder();
+		b.putString(MediaMetadataCompat.METADATA_KEY_TITLE, title);
+		b.putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_TITLE, title);
+		b.putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_SUBTITLE, name);
+		b.putString(MediaMetadataCompat.METADATA_KEY_ARTIST, name);
+		Bitmap art = ServiceArt.get(FermataApplication.get(), info.className);
+		if (art != null) b.putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, art);
+		return b.build();
 	}
 
 	/**
@@ -154,6 +221,10 @@ public class FermataWebView extends WebView
 	@Override
 	public void destroy() {
 		ExclusivePlayback.unregister(player);
+		if (sessionCb != null) {
+			sessionCb.externalStopped(external);
+			sessionCb = null;
+		}
 		super.destroy();
 	}
 

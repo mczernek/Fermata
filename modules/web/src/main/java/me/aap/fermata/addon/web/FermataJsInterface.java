@@ -19,7 +19,11 @@ public class FermataJsInterface {
 	 * A video or audio of the page has started playing, see {@link MediaHook}.
 	 */
 	public static final int JS_MEDIA_PLAYING = 2;
-	protected static final int JS_LAST = 2;
+	/**
+	 * Nothing of the page (the frame, that sent it) is playing anymore, see {@link MediaHook}.
+	 */
+	public static final int JS_MEDIA_PAUSED = 3;
+	protected static final int JS_LAST = 3;
 	private final FermataWebView webView;
 
 	public FermataJsInterface(FermataWebView webView) {
@@ -49,6 +53,10 @@ public class FermataJsInterface {
 			case JS_MEDIA_PLAYING:
 				Log.d("Media playing: ", data);
 				getWebView().mediaPlaying();
+				break;
+			case JS_MEDIA_PAUSED:
+				Log.d("Media paused: ", data);
+				getWebView().mediaPaused();
 				break;
 		}
 	}

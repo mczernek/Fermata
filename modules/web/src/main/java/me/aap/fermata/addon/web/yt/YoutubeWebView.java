@@ -61,6 +61,11 @@ public class YoutubeWebView extends FermataWebView {
 	}
 
 	@Override
+	protected boolean usesMediaEngine() {
+		return true;
+	}
+
+	@Override
 	protected boolean isMediaEngine(Object engine) {
 		return (js != null) && (js.getEngine() == engine);
 	}
@@ -91,7 +96,7 @@ public class YoutubeWebView extends FermataWebView {
 	@Override
 	public void goBack() {
 		MediaSessionCallback cb = MainActivityDelegate.get(getContext()).getMediaSessionCallback();
-		if (cb.getEngine() instanceof YoutubeMediaEngine) cb.onStop();
+		if (cb.getEngine() instanceof YoutubeMediaEngine) cb.stopEngine();
 		super.goBack();
 	}
 

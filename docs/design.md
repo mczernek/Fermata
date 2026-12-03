@@ -40,7 +40,8 @@ Each service has its own color: solid for its tile, a dim variant for group rows
 | My media | `#F2A65A` | `#2C2213` |
 | Other addons, Voice | `#C9E46A` | `#252B12` |
 
-A new streaming addon needs a color here and a mapping in `CarHomeFragment.serviceColor()`.
+A new streaming addon needs a color here and a mapping in `ServiceArt.serviceColor()` (used by the
+home tiles and the media card).
 
 ## Typography
 
@@ -121,6 +122,20 @@ video view, and the one of the app where a channel or video was tapped gets the 
 its surface is recreated. The other car apps stay on their list instead of an empty video screen.
 Tapping the playing item in another car app moves the video there. The car always comes before
 the phone.
+
+## Media card (`ServiceArt`)
+
+Android Auto's media card (the big tile and the small widget under the app) and the notification
+show the artwork of the media session. It tells which service is playing, in the colors of its
+home tile: a square in the service color with its dark (`dc_on_tile`) icon in the middle (YouTube,
+Disney+, ..., the web browser). TV shows the channel logo on a `dc_surface_high` rounded box on
+the TV color (the TV icon if there is no logo). My media keeps the cover of the file, the My media
+art (orange, folder) without one.
+
+The web pages (streaming services other than YouTube, the web browser) don't play through a media
+engine: when a page starts playing (`MediaHook`), the session shows it
+(`MediaSessionCallback.externalStarted`: the page title, the service name, play/pause/stop that
+control the page) until our own playback starts or the page is closed.
 
 ## Screen header (`DcViews`)
 

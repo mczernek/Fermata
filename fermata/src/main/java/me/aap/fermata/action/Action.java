@@ -33,7 +33,7 @@ public enum Action {
 	PLAY(R.string.action_play, m(MediaSessionCallback::onPlay)),
 	PAUSE(R.string.action_pause, m(MediaSessionCallback::onPause)),
 	PLAY_PAUSE(R.string.action_play_pause, m(cb -> {
-		if (cb.isPlaying()) cb.onPause();
+		if (cb.isPlaying() || cb.isExternalPlaying()) cb.onPause();
 		else cb.onPlay();
 	})),
 	PREV(R.string.action_prev, m(MediaSessionCallback::onSkipToPrevious)),
