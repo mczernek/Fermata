@@ -19,6 +19,9 @@ import androidx.annotation.IdRes;
 import androidx.annotation.Nullable;
 
 import me.aap.fermata.FermataApplication;
+import me.aap.fermata.media.engine.MediaEngine;
+import me.aap.fermata.media.service.DragSeek;
+import me.aap.fermata.ui.activity.MainActivityDelegate;
 import me.aap.utils.function.Cancellable;
 import me.aap.utils.log.Log;
 
@@ -32,6 +35,10 @@ import me.aap.utils.log.Log;
  */
 public final class CarDisplay {
 	private static final long SCROLL_UP_DELAY = 300;
+	/**
+	 * How often the video is seeked, while it's dragged.
+	 */
+	private static final long SEEK_INTERVAL = 250;
 	private static final float SPLIT_THRESHOLD = 0.85f;
 	private static CarDisplay instance;
 	private final Rect insets = new Rect();
@@ -57,6 +64,8 @@ public final class CarDisplay {
 	private long scrollMoveTime;
 	private float scrollX;
 	private float scrollY;
+	@Nullable
+	private VideoSeek seek;
 
 	private CarDisplay() {
 	}
@@ -192,6 +201,8 @@ public final class CarDisplay {
 
 	public void close() {
 		scrollUp.cancel();
+		if (seek != null) seek.cancel();
+		seek = null;
 		var h = host;
 		host = null;
 		if (h != null) {
@@ -230,10 +241,30 @@ public final class CarDisplay {
 	/**
 	 * Android Auto delivers the scroll distances, but not the touch position. Emulate a drag,
 	 * starting at the center of the content.
+	 * <p>
+	 * The drag can't start on the seek bar of a video in full screen, so a horizontal drag over
+	 * the full screen video of YouTube seeks it, like its seek bar does (see {@link DragSeek}).
 	 */
 	public void scroll(float distanceX, float distanceY) {
 		long time = uptimeMillis();
 		scrollUp.cancel();
+
+		if (seek != null) {
+			seek.scroll(distanceX);
+			scrollUp = FermataApplication.get().getHandler().schedule(this::finishScroll, SCROLL_UP_DELAY);
+			return;
+		}
+
+		if ((scrollDownTime == 0) && DragSeek.isHorizontal(distanceX, distanceY)) {
+			MediaEngine eng = getSiteVideoEngine();
+
+			if (eng != null) {
+				seek = new VideoSeek(eng, width - insets.left - insets.right);
+				seek.scroll(distanceX);
+				scrollUp = FermataApplication.get().getHandler().schedule(this::finishScroll, SCROLL_UP_DELAY);
+				return;
+			}
+		}
 
 		if (scrollDownTime == 0) {
 			scrollX = insets.left + (width - insets.left - insets.right) / 2f;
@@ -250,6 +281,10 @@ public final class CarDisplay {
 	}
 
 	public void fling(float velocityX, float velocityY) {
+		if (seek != null) {
+			finishScroll();
+			return;
+		}
 		if (scrollDownTime == 0) return;
 		scrollUp.cancel();
 		// A short, fast move right before the UP event makes the view fling with the same velocity
@@ -265,6 +300,10 @@ public final class CarDisplay {
 	private void finishScroll() {
 		scrollUp.cancel();
 		scrollUp = Cancellable.CANCELED;
+		if (seek != null) {
+			seek.finish();
+			seek = null;
+		}
 		if (scrollDownTime == 0) return;
 		dispatch(scrollDownTime, uptimeMillis(), ACTION_UP, scrollX, scrollY);
 		scrollDownTime = 0;
@@ -294,6 +333,78 @@ public final class CarDisplay {
 
 	boolean isInputActive(CarInputEditText et) {
 		return activeInput == et;
+	}
+
+	@Nullable
+	private MediaEngine getSiteVideoEngine() {
+		var h = host;
+		MainActivityDelegate d = (h != null) ? h.getActivityDelegate().peek() : null;
+		return (d != null) ? d.getSiteVideoEngine() : null;
+	}
+
+	/**
+	 * Seeks the full screen video by a horizontal drag. The video is seeked while it's dragged,
+	 * at most every {@link #SEEK_INTERVAL}, so the frames show where the drag is.
+	 */
+	private final class VideoSeek {
+		private final MediaEngine engine;
+		private final DragSeek drag;
+		private Cancellable pending = Cancellable.CANCELED;
+		private long lastSeek;
+		private long lastPosition = -1;
+		private boolean finished;
+
+		VideoSeek(MediaEngine engine, float width) {
+			this.engine = engine;
+			drag = new DragSeek(width);
+			engine.getPosition().and(engine.getDuration()).main().onCompletion((h, err) -> {
+				if (err != null) {
+					Log.e(err, "Failed to get the video position");
+					return;
+				}
+				drag.start(h.value1, h.value2);
+				if (finished) seek();
+				else schedule();
+			});
+		}
+
+		void scroll(float distanceX) {
+			drag.scroll(distanceX);
+			schedule();
+		}
+
+		void finish() {
+			finished = true;
+			pending.cancel();
+			seek();
+		}
+
+		void cancel() {
+			finished = true;
+			pending.cancel();
+		}
+
+		private void schedule() {
+			if (finished || !drag.isReady() || (pending != Cancellable.CANCELED)) return;
+			long delay = Math.max(0, lastSeek + SEEK_INTERVAL - uptimeMillis());
+			pending = FermataApplication.get().getHandler().schedule(() -> {
+				pending = Cancellable.CANCELED;
+				if (!finished) seek();
+			}, delay);
+		}
+
+		private void seek() {
+			long pos = drag.getPosition();
+			if ((pos < 0) || (pos == lastPosition)) return;
+			// The video is no longer in full screen or another engine has started meanwhile
+			if (getSiteVideoEngine() != engine) return;
+			var h = host;
+			MainActivityDelegate d = (h != null) ? h.getActivityDelegate().peek() : null;
+			if (d == null) return;
+			lastSeek = uptimeMillis();
+			lastPosition = pos;
+			d.getMediaSessionCallback().onSeekTo(pos);
+		}
 	}
 
 	private boolean dispatch(long downTime, long eventTime, int action, float x, float y) {
