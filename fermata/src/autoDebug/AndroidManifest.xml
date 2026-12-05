@@ -7,5 +7,10 @@
             android:exported="true"
             android:screenOrientation="landscape"
             android:theme="@style/Theme.AppCompat.NoActionBar" />
+
+        <!-- Debug only: mirrors the phone screen to an offscreen surface, emulating the mirror car apps -->
+        <receiver
+            android:name="me.aap.fermata.auto.MirrorPreviewReceiver"
+            android:exported="true" />
     </application>
 </manifest>
