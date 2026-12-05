@@ -6,13 +6,20 @@ import static android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES;
 import static me.aap.utils.async.Completed.completedVoid;
 import static me.aap.utils.function.ResultConsumer.Cancel.isCancellation;
 
+import android.app.PendingIntent;
 import android.content.ComponentName;
+import android.content.Context;
 import android.content.Intent;
 import android.database.ContentObserver;
+import android.media.projection.MediaProjectionConfig;
 import android.media.projection.MediaProjectionManager;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.Settings;
+
+import androidx.core.app.NotificationChannelCompat;
+import androidx.core.app.NotificationCompat;
+import androidx.core.app.NotificationManagerCompat;
 
 import me.aap.fermata.FermataApplication;
 import me.aap.fermata.R;
@@ -24,6 +31,8 @@ import me.aap.utils.ui.activity.ActivityDelegate;
 import me.aap.utils.ui.activity.AppActivity;
 
 public class ProjectionActivity extends ActivityBase {
+	private static final String CHANNEL_ID = "FermataMirrorPermissions";
+	private static final int NOTIFICATION_ID = 3;
 	private static Promise<Intent> promise;
 	private static boolean starting;
 
@@ -31,6 +40,7 @@ public class ProjectionActivity extends ActivityBase {
 		if (promise != null) promise.cancel();
 		var p = promise = new Promise<>();
 		p.thenRun(() -> {
+			cancelNotification();
 			if (promise != p) return;
 			promise = null;
 			starting = false;
@@ -40,11 +50,44 @@ public class ProjectionActivity extends ActivityBase {
 			var intent = new Intent(app, ProjectionActivity.class);
 			intent.setFlags(FLAG_ACTIVITY_NEW_TASK);
 			app.startActivity(intent);
+			// Without the overlay permission (the first use), Android silently blocks activity starts
+			// from the background, which is where the car app runs. The notification lets the user
+			// open the permission requests on the phone.
+			if (!Settings.canDrawOverlays(app)) showNotification(app, intent);
 		} catch (Exception err) {
 			Log.e(err, "Failed to start ProjectionActivity");
 			p.completeExceptionally(err);
 		}
 		return p;
+	}
+
+	private static void showNotification(Context ctx, Intent intent) {
+		try {
+			var nm = NotificationManagerCompat.from(ctx);
+			nm.createNotificationChannel(new NotificationChannelCompat.Builder(CHANNEL_ID,
+					NotificationManagerCompat.IMPORTANCE_HIGH).setName(
+					ctx.getString(R.string.mirror_service_name)).build());
+			var pi = PendingIntent.getActivity(ctx, NOTIFICATION_ID, intent,
+					PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+			var n = new NotificationCompat.Builder(ctx, CHANNEL_ID).setSmallIcon(R.drawable.notification)
+					.setContentTitle(ctx.getString(R.string.mirror_service_name))
+					.setContentText(ctx.getString(R.string.mirror_tap_to_allow))
+					.setPriority(NotificationCompat.PRIORITY_HIGH)
+					.setCategory(NotificationCompat.CATEGORY_CALL).setContentIntent(pi)
+					.setFullScreenIntent(pi, true).setAutoCancel(true).setOngoing(true).build();
+			Log.i("Showing screen mirroring permissions notification");
+			nm.notify(NOTIFICATION_ID, n);
+		} catch (Exception err) {
+			Log.e(err, "Failed to show screen mirroring permissions notification");
+		}
+	}
+
+	private static void cancelNotification() {
+		try {
+			NotificationManagerCompat.from(FermataApplication.get()).cancel(NOTIFICATION_ID);
+		} catch (Exception err) {
+			Log.d(err, "Failed to cancel notification");
+		}
 	}
 
 	@Override
@@ -56,6 +99,7 @@ public class ProjectionActivity extends ActivityBase {
 	@Override
 	protected void onStart() {
 		super.onStart();
+		cancelNotification();
 		if (starting) return;
 		var p = promise;
 		if (p == null) {
@@ -141,6 +185,12 @@ public class ProjectionActivity extends ActivityBase {
 		AccessibilityEventDispatcherService.autoClickOnButton(
 				getString(R.string.media_projection_action_text));
 		var mm = (MediaProjectionManager) getSystemService(MEDIA_PROJECTION_SERVICE);
+		// Since Android 14 the dialog offers sharing a single app and preselects it, which would
+		// show only that app in the car. Mirroring needs the entire screen.
+		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+			return startActivityForResult(() -> mm.createScreenCaptureIntent(
+					MediaProjectionConfig.createConfigForDefaultDisplay()));
+		}
 		return startActivityForResult(mm::createScreenCaptureIntent);
 	}
 

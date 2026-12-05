@@ -143,6 +143,15 @@ Request upload key reset); the app signing key itself is managed by Google.
   listing and `--set-listing --lang en-US [--title] [--short] [--full-file] [--icon]
   [--feature-graphic]` updates it (needs the "Manage store presence" permission).
 * The debug-only `CarDisplayPreviewActivity` accepts `--es addon <addon class>` to preview them.
+* Screen mirroring (Auto build): the "DashCinema Mirror" (split screen) and "FS DashCinema Mirror"
+  (full screen) car apps mirror the phone screen. The first use asks on the phone for display over
+  other apps, modify system settings, the accessibility service (touch input) and screen capture.
+  Android blocks permission screens from the background until display over other apps is allowed,
+  so the first time a notification on the phone opens them. Screen capture asks for the entire
+  screen (Android 14+ would preselect a single app), the accessibility service confirms it.
+  Without Android Auto, the debug-only `MirrorPreviewReceiver` mirrors to an offscreen surface:
+  `adb shell am broadcast -n <package>/me.aap.fermata.auto.MirrorPreviewReceiver --es cmd start`,
+  then `tap`/`scroll` (`--ef x --ef y`), `snap` (saves `files/mirror.png`) and `stop`.
 
 ## !!!Be aware of scam!!! The sites like https :// fermata-auto . com  are 100% scam. This app is free and opensource!
 
