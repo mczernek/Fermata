@@ -115,7 +115,7 @@ class YoutubeMediaEngine implements MediaEngine, OverlayMenu.SelectionHandler {
 	}
 
 	void pageRemoved() {
-		if (cb.getEngine() == this) cb.onStop();
+		if (cb.getEngine() == this) cb.stopEngine();
 	}
 
 	void paused() {
