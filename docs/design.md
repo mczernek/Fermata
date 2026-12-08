@@ -116,6 +116,12 @@ it's another one. Tap, or opening the full screen app from the app list, continu
 media card opens the car app shown last. Sessions
 are destroyed 15 s after the last car app is gone. The phone UI keeps its own pages.
 
+With **Handoff to the previous media app** and **Handoff when leaving Fermata in the car** (Settings
+-> Playback, both off by default), leaving Fermata's car screens with nothing to resume hands
+playback back to the media app that played before Fermata. Switching
+between Fermata's own car apps doesn't count as leaving (`MediaSessionCallback.onCarScreenLeft`),
+and a web page playing through the session counts as Fermata playing.
+
 The video of the media we play ourselves (My media, TV) is shown in the car app where it has
 been started (`MediaSessionCallback.preferVideoView`, `VideoTargets`): each car app has its own
 video view, and the one of the app where a channel or video was tapped gets the video, also after
@@ -201,6 +207,15 @@ of a service (or the Web browser) starts playing sound, the pages of all the oth
 the media session (My media, TV, YouTube) are paused; when the media session starts, all the
 pages are paused, except the one it plays (YouTube). The pages report it with a script added to
 every frame (`MediaHook`); muted previews do not count. Nothing is resumed automatically.
+
+YouTube always uses the player's own controls and full screen (the player's full screen button,
+so YouTube lays the video out), so upstream's "Use YouTube's controls in full screen" option is not
+offered. A video enters full screen by itself only on a watch page (`/watch`, not search results or
+Shorts) and only while YouTube is on screen (Settings: **Open videos in full screen**). The last
+unfinished video is resumed when YouTube opens again, e.g. after the car was switched off
+(**Resume last video**, on by default); a car screen opens it paused, and only if it was left within the set time.
+YouTube's **Pause when leaving the screen** (off by default in the Android Auto build) pauses it when the
+YouTube screen is left.
 
 Video keeps its aspect ratio. VLC doesn't report the video layout for streams: the surface gets
 the ratio of the video track, 16:9 until the track is known.

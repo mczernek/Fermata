@@ -176,6 +176,12 @@ public class MainCarActivity extends CarActivity implements FermataActivity {
 	}
 
 	@Override
+	public void onStop() {
+		super.onStop();
+		getActivityDelegate().onSuccess(d -> d.getMediaSessionCallback().onCarScreenLeft(this));
+	}
+
+	@Override
 	@SuppressWarnings("unchecked")
 	public void onDestroy() {
 		super.onDestroy();

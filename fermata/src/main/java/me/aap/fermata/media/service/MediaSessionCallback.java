@@ -64,10 +64,12 @@ import static me.aap.utils.misc.Assert.assertNotNull;
 import static me.aap.utils.misc.MiscUtils.ifNotNull;
 
 import android.annotation.SuppressLint;
+import android.content.AsyncQueryHandler;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.media.AudioManager;
 import android.media.audiofx.BassBoost;
@@ -88,17 +90,21 @@ import android.view.KeyEvent;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.core.content.ContextCompat;
 import androidx.media.AudioAttributesCompat;
 import androidx.media.AudioFocusRequestCompat;
 import androidx.media.AudioManagerCompat;
 
 import java.io.Closeable;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Iterator;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.PriorityQueue;
 import java.util.Queue;
+import java.util.Set;
+import java.util.WeakHashMap;
 
 import me.aap.fermata.BuildConfig;
 import me.aap.fermata.addon.AddonManager;
@@ -123,6 +129,7 @@ import me.aap.fermata.media.pref.PlaybackControlPrefs;
 import me.aap.fermata.media.sub.SubGrid;
 import me.aap.fermata.media.sub.Subtitles;
 import me.aap.fermata.ui.view.VideoView;
+import me.aap.utils.app.App;
 import me.aap.utils.async.FutureSupplier;
 import me.aap.utils.collection.CollectionUtils;
 import me.aap.utils.event.EventBroadcaster;
@@ -184,6 +191,12 @@ public class MediaSessionCallback extends MediaSessionCompat.Callback
 	private final PlaybackStateCompat.CustomAction customFavoritesAdd;
 	private final PlaybackStateCompat.CustomAction customFavoritesRemove;
 	private final BroadcastReceiver onNoisy;
+	@Nullable
+	private final BroadcastReceiver onCarConnection;
+	@Nullable
+	private final AsyncQueryHandler carConnectionQuery;
+	// CarConnection's type: 0 not connected, 1 native (Android Automotive), 2 projection (Android Auto)
+	private int carConnection;
 	private MediaEngine engine;
 	private boolean playOnPrepared;
 	private boolean playOnAudioFocus;
@@ -230,6 +243,12 @@ public class MediaSessionCallback extends MediaSessionCompat.Callback
 	 */
 	@Nullable
 	private MediaMetadataCompat engineMetadata;
+	private boolean otherAppKeyAction;
+	// Fermata is playing, including moving on from one item to the next
+	private boolean playing;
+	private Runnable carScreenLeft;
+	// The Fermata car screens (car activities) currently shown
+	private final Set<Object> carScreens = Collections.newSetFromMap(new WeakHashMap<>());
 
 	public MediaSessionCallback(FermataMediaService service, MediaSessionCompat session,
 															MediaLib lib,
@@ -290,6 +309,49 @@ public class MediaSessionCallback extends MediaSessionCompat.Callback
 		};
 		ctx.registerReceiver(onNoisy, new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY));
 		ExclusivePlayback.register(exclusivePlayer);
+
+		if (BuildConfig.AUTO) {
+			// Switching the car off doesn't always end the car screen or send a pause, and the playback
+			// would carry on from the phone. Android Auto broadcasts the connection changes to car apps.
+			// Like the Car App Library's CarConnection, query the state off the main thread on each one.
+			carConnectionQuery = new AsyncQueryHandler(ctx.getContentResolver()) {
+				@Override
+				protected void onQueryComplete(int token, Object cookie, Cursor c) {
+					int connection = getCarConnection(c);
+					if ((carConnection != 0) && (connection == 0)) onPause();
+					carConnection = connection;
+				}
+			};
+			onCarConnection = new BroadcastReceiver() {
+				@Override
+				public void onReceive(Context context, Intent intent) {
+					queryCarConnection();
+				}
+			};
+			ContextCompat.registerReceiver(ctx, onCarConnection,
+					new IntentFilter("androidx.car.app.connection.action.CAR_CONNECTION_UPDATED"),
+					ContextCompat.RECEIVER_EXPORTED);
+			queryCarConnection();
+		} else {
+			carConnectionQuery = null;
+			onCarConnection = null;
+		}
+	}
+
+	private void queryCarConnection() {
+		if (carConnectionQuery == null) return;
+		carConnectionQuery.startQuery(0, null, Uri.parse("content://androidx.car.app.connection"),
+				new String[]{"CarConnectionState"}, null, null, null);
+	}
+
+	private static int getCarConnection(@Nullable Cursor c) {
+		if (c == null) return 0;
+		try (c) {
+			return c.moveToNext() ? c.getInt(0) : 0;
+		} catch (Exception ex) {
+			Log.d(ex, "Failed to read the car connection");
+			return 0;
+		}
 	}
 
 	public Context getContext() {
@@ -454,14 +516,22 @@ public class MediaSessionCallback extends MediaSessionCompat.Callback
 	public boolean onMediaButtonEvent(Intent mediaButtonEvent) {
 		KeyEvent e = mediaButtonEvent.getParcelableExtra(Intent.EXTRA_KEY_EVENT);
 		if (e == null) return super.onMediaButtonEvent(mediaButtonEvent);
-		return handleKeyEvent(this, e, (i, ke) -> super.onMediaButtonEvent(mediaButtonEvent));
+		// A media button reaching the session was pressed outside Fermata (a headset, Android Auto, the
+		// system): Fermata's UI handles its keys itself and never sends them to its session. One may still
+		// look like Fermata's own, as AndroidX MediaButtonReceiver passes the buttons it receives on
+		// through Fermata's controller. This is also kept for an action that runs after this returns
+		// (e.g. waiting for a double click).
+		return handleKeyEvent(this, e, true, (i, ke) -> super.onMediaButtonEvent(mediaButtonEvent));
 	}
 
 	public void close() {
 		external = null;
+		cancelCarScreenLeft(); // Cancels a pending handoff, which would use a stale car connection state
 		onStop(true);
 		session.setActive(false);
 		lib.getContext().unregisterReceiver(onNoisy);
+		if (onCarConnection != null) lib.getContext().unregisterReceiver(onCarConnection);
+		if (carConnectionQuery != null) carConnectionQuery.cancelOperation(0);
 		removeBroadcastListeners();
 		ExclusivePlayback.unregister(exclusivePlayer);
 		metadata = null;
@@ -506,18 +576,55 @@ public class MediaSessionCallback extends MediaSessionCompat.Callback
 			setExternalState(STATE_PLAYING);
 			return;
 		}
+		// Only a request from another app (e.g. Android Auto's autoplay or a media button) may be handed
+		// off. Fermata's own controls call this directly, outside of a session request.
+		boolean handOff = otherAppKeyAction || isRequestFromOtherApp();
 		playerTask.cancel();
-		playerTask = play();
+		playerTask = play(handOff);
+	}
+
+	// Within a session request: whether it came from another app
+	private boolean isRequestFromOtherApp() {
+		try {
+			return !lib.getContext().getPackageName()
+					.equals(session.getCurrentControllerInfo().getPackageName());
+		} catch (RuntimeException ex) {
+			return false;
+		}
+	}
+
+	// Run the action of a media button pressed in another app, which may run after the session request
+	public void runOtherAppKeyAction(Runnable action) {
+		otherAppKeyAction = true;
+		try {
+			action.run();
+		} finally {
+			otherAppKeyAction = false;
+		}
+	}
+
+	public FutureSupplier<Void> play() {
+		return play(false);
 	}
 
 	@SuppressLint("SwitchIntDef")
-	public FutureSupplier<Void> play() {
+	private FutureSupplier<Void> play(boolean handOff) {
 		PlaybackStateCompat state = getPlaybackState();
 
 		switch (state.getState()) {
 			case STATE_NONE, STATE_STOPPED, STATE_ERROR -> {
 				return lib.getLastPlayedItem().then(this::prepareItem).then(i -> {
-					if (i != null) playPreparedItem(i, lib.getLastPlayedPosition(i));
+					if (i != null) {
+						playPreparedItem(i, lib.getLastPlayedPosition(i));
+					} else {
+						// Report it right away, rather than leaving the caller (e.g. Android Auto's autoplay) waiting
+						if (handOff) PreviousMediaApp.resume(lib.getContext(), lib.getPrefs());
+						setMetadata(null);
+						setPlaybackState(new PlaybackStateCompat.Builder().setActions(SUPPORTED_ACTIONS)
+								.setState(STATE_ERROR, 0, 1.0f)
+								.setErrorMessage(PlaybackStateCompat.ERROR_CODE_NOT_SUPPORTED,
+										lib.getContext().getString(R.string.nothing_to_resume)).build());
+					}
 					return completedVoid();
 				});
 			}
@@ -525,6 +632,7 @@ public class MediaSessionCallback extends MediaSessionCompat.Callback
 				MediaEngine eng = getEngine();
 				assert (eng != null);
 				assert (eng.getSource() != null);
+				if (!playing) PreviousMediaApp.beforeTakeOver(lib.getContext(), lib.getPrefs());
 				if (!eng.requestAudioFocus(audioManager, audioFocusReq)) {
 					Log.i("Audio focus request failed");
 					return completedVoid();
@@ -651,7 +759,9 @@ public class MediaSessionCallback extends MediaSessionCompat.Callback
 
 		if (setPosition && (eng != null)) {
 			PlayableItem i = eng.getSource();
-			if ((i != null) && i.isExternal()) return onStop(eng, -1);
+			// Without a source there is no position to save, and an engine whose page is gone may
+			// never answer
+			if ((i == null) || i.isExternal()) return onStop(eng, -1);
 			else return eng.getPosition().main().then(pos -> onStop(eng, pos));
 		} else {
 			return onStop(eng, -1);
@@ -659,11 +769,12 @@ public class MediaSessionCallback extends MediaSessionCompat.Callback
 	}
 
 	private FutureSupplier<?> onStop(MediaEngine eng, long pos) {
+		boolean external = false;
+
 		if (eng != null) {
-			if (pos != -1) {
-				PlayableItem i = eng.getSource();
-				if (i != null) setLastPlayed(i, pos);
-			}
+			PlayableItem i = eng.getSource();
+			external = (i != null) && i.isExternal();
+			if ((pos != -1) && (i != null)) setLastPlayed(i, pos);
 
 			eng.stop();
 			eng.releaseAudioFocus(audioManager, audioFocusReq);
@@ -672,7 +783,45 @@ public class MediaSessionCallback extends MediaSessionCompat.Callback
 		}
 
 		stopped();
+		// An external item (e.g. a web video) can't be resumed from here, don't keep showing it
+		if (external) setMetadata(null);
 		return completedVoid();
+	}
+
+	// A Fermata car screen is no longer visible. There is one per car app (YouTube, TV, the streaming
+	// services...), and switching between them leaves one and shows another, in either order.
+	public void onCarScreenLeft(Object screen) {
+		carScreens.remove(screen);
+		cancelCarScreenLeft();
+		if (!carScreens.isEmpty()) return;
+		// The screen is also left when the car disconnects: give Android Auto time to report it
+		carScreenLeft = () -> {
+			carScreenLeft = null;
+			// Another Fermata car app has been opened meanwhile: Fermata's screen is still shown
+			if (!carScreens.isEmpty()) return;
+			if (!lib.getPrefs().getBooleanPref(MediaLibPrefs.RESUME_PREVIOUS_APP_ON_LEAVE)) return;
+			int st = getPlaybackState().getState();
+			// Only with nothing to offer, which is what a greyed out play button means. The session's
+			// metadata, as playback publishes it directly: a stopped song stays on the card.
+			if ((session.getController().getMetadata() != null) ||
+					((st != STATE_NONE) && (st != STATE_STOPPED) && (st != STATE_ERROR))) return;
+			// Only while Android Auto is projecting: the screen is also left when it disconnects. The state
+			// is kept up to date off the main thread, from Android Auto's connection broadcasts.
+			if (carConnection != 2) return;
+			PreviousMediaApp.handBack(lib.getContext(), lib.getPrefs());
+		};
+		App.get().getHandler().postDelayed(carScreenLeft, 2000);
+	}
+
+	public void onCarScreenShown(Object screen) {
+		carScreens.add(screen);
+		cancelCarScreenLeft();
+	}
+
+	private void cancelCarScreenLeft() {
+		if (carScreenLeft == null) return;
+		App.get().getHandler().removeCallbacks(carScreenLeft);
+		carScreenLeft = null;
 	}
 
 	private void stopped() {
@@ -1291,6 +1440,13 @@ public class MediaSessionCallback extends MediaSessionCompat.Callback
 
 	private void setExternalState(int st) {
 		externalPlaying = (st == STATE_PLAYING);
+		// The stream of a web page is Fermata playing too: it takes over from the previous media app
+		if (externalPlaying) {
+			if (!playing) PreviousMediaApp.record(lib.getContext(), lib.getPrefs());
+			playing = true;
+		} else if (!isTransition(st)) {
+			playing = false;
+		}
 		if (!session.isActive()) session.setActive(true);
 		session.setPlaybackState(new PlaybackStateCompat.Builder()
 				.setActions(EXTERNAL_ACTIONS)
@@ -1397,6 +1553,7 @@ public class MediaSessionCallback extends MediaSessionCompat.Callback
 
 		playOnPrepared = true;
 		tryAnotherEngine = true;
+		if (!playing) PreviousMediaApp.beforeTakeOver(lib.getContext(), lib.getPrefs());
 
 		if (!eng.requestAudioFocus(audioManager, audioFocusReq)) {
 			Log.i("Audio focus request failed");
@@ -1431,6 +1588,13 @@ public class MediaSessionCallback extends MediaSessionCompat.Callback
 				.addCustomAction(i.isFavoriteItem() ? customFavoritesRemove : customFavoritesAdd).build();
 	}
 
+	// Between items, while loading or seeking: Fermata hasn't given up playing
+	private static boolean isTransition(int st) {
+		return (st == STATE_CONNECTING) || (st == STATE_BUFFERING) || (st == STATE_SKIPPING_TO_NEXT) ||
+				(st == STATE_SKIPPING_TO_PREVIOUS) || (st == PlaybackStateCompat.STATE_SKIPPING_TO_QUEUE_ITEM) ||
+				(st == STATE_FAST_FORWARDING) || (st == STATE_REWINDING);
+	}
+
 	private void setPlaybackState(PlaybackStateCompat state) {
 		currentState = state;
 		int st = state.getState();
@@ -1446,10 +1610,17 @@ public class MediaSessionCallback extends MediaSessionCompat.Callback
 			stopTimer();
 			return;
 		}
-		// A stop or engine switch deactivates the session. Publish resumed playback
-		// through an active session so system media controls can discover it again.
-		if ((state.getState() == STATE_PLAYING) && !session.isActive()) {
-			session.setActive(true);
+
+		if (st == STATE_PLAYING) {
+			// Starting to play takes over from the most recent other app, whether or not the session was
+			// active (it is from the start, and a stop or engine switch deactivates it). Moving on to
+			// another item doesn't: Fermata hasn't given up playing in between.
+			if (!playing) PreviousMediaApp.record(lib.getContext(), lib.getPrefs());
+			playing = true;
+			// Publish resumed playback through an active session so system media controls can discover it
+			if (!session.isActive()) session.setActive(true);
+		} else if (!isTransition(st)) {
+			playing = false;
 		}
 		session.setPlaybackState(state);
 		service.updateNotification(state.getState(), getCurrentItem());
