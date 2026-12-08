@@ -403,6 +403,8 @@ public class MainActivityDelegate extends ActivityDelegate
 		super.onActivityResume();
 		checkMirroringMode(true);
 		onHostShown();
+		if (AUTO && getAppActivity().isCarActivity())
+			getMediaServiceBinder().getMediaSessionCallback().onCarScreenShown(getAppActivity());
 		for (FermataAddon addon : AddonManager.get().getAddons()) {
 			if (addon instanceof FermataActivityAddon)
 				((FermataActivityAddon) addon).onActivityResume(this);

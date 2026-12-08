@@ -2,17 +2,25 @@ package me.aap.fermata.addon.web.yt;
 
 import static me.aap.fermata.addon.web.yt.YoutubeJsInterface.JS_ERR;
 import static me.aap.fermata.addon.web.yt.YoutubeJsInterface.JS_EVENT;
+import static me.aap.fermata.addon.web.yt.YoutubeJsInterface.JS_FULL_SCREEN;
 import static me.aap.fermata.addon.web.yt.YoutubeJsInterface.JS_VIDEO_ENDED;
 import static me.aap.fermata.addon.web.yt.YoutubeJsInterface.JS_VIDEO_FOUND;
 import static me.aap.fermata.addon.web.yt.YoutubeJsInterface.JS_VIDEO_PAUSED;
 import static me.aap.fermata.addon.web.yt.YoutubeJsInterface.JS_VIDEO_PLAYING;
+import static me.aap.fermata.addon.web.yt.YoutubeJsInterface.JS_VIDEO_PROGRESS;
 import static me.aap.fermata.addon.web.yt.YoutubeJsInterface.JS_VIDEO_QUALITIES;
 
 import android.content.Context;
+import android.os.SystemClock;
+import android.support.v4.media.session.PlaybackStateCompat;
 import android.util.AttributeSet;
 import android.webkit.CookieManager;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
+import org.json.JSONException;
+import org.json.JSONTokener;
 
 import java.util.List;
 
@@ -41,6 +49,18 @@ public class YoutubeWebView extends FermataWebView {
 					"  window.__fermataQ = null;\n" +
 					"}\n";
 	private YoutubeJsInterface js;
+	// Reported by the page: the bare video, which has no YouTube controls, is what's in full screen
+	boolean videoFullScreen;
+	// The video this page is reopening, set as it was once it starts playing
+	@Nullable
+	private Video reopening;
+
+	// left: when it stopped playing, as SystemClock.elapsedRealtime(), or now if it's playing
+	record Video(String url, long position, boolean playing, long left) {
+		Video(String url, long position, boolean playing) {
+			this(url, position, playing, SystemClock.elapsedRealtime());
+		}
+	}
 
 	public YoutubeWebView(Context context) {
 		super(context);
@@ -101,6 +121,92 @@ public class YoutubeWebView extends FermataWebView {
 	}
 
 	@Override
+	public void onActivityEvent(MainActivityDelegate a, long e) {
+		// The page is gone with its activity (e.g. Fermata Auto exited from Android Auto), and nothing
+		// can continue its playback. Switching to another section only detaches it until it's shown again.
+		if ((e == ACTIVITY_DESTROY) && (js != null)) js.pageRemoved();
+		super.onActivityEvent(a, e);
+	}
+
+	/**
+	 * A car screen has no saved state to restore its page from, as a phone screen does, and a car that's
+	 * switched off doesn't always close it. When a new one opens while the previous one's page is still
+	 * there with a video, take it over, as "Resume last video" would, within its time limit. The previous
+	 * page is stopped either way.
+	 */
+	@Nullable
+	static Video takeOverVideo(MediaSessionCallback cb, YoutubeWebView page) {
+		if (!(cb.getEngine() instanceof YoutubeMediaEngine eng) || (eng.getWebView() == page)) return null;
+		Video v = eng.getWebView().getVideo(cb);
+		if (v == null) return null;
+		cb.stopEngine();
+		return page.getAddon().isRecentInCar(v.left()) ? v : null;
+	}
+
+	// The video playing or paused on this page
+	@Nullable
+	private Video getVideo(MediaSessionCallback cb) {
+		if (!(cb.getEngine() instanceof YoutubeMediaEngine eng) || (eng.getWebView() != this)) return null;
+		String url = getUrl();
+		if (!YoutubeUrls.isVideoUrl(url)) return null;
+		PlaybackStateCompat st = cb.getPlaybackState();
+		int state = st.getState();
+		boolean playing = (state == PlaybackStateCompat.STATE_PLAYING);
+		if (!playing && (state != PlaybackStateCompat.STATE_PAUSED)) return null;
+		long now = SystemClock.elapsedRealtime();
+		long pos = st.getPosition();
+		if (!playing) return new Video(url, pos, false, st.getLastPositionUpdateTime());
+		pos += (long) ((now - st.getLastPositionUpdateTime()) * st.getPlaybackSpeed());
+		return new Video(url, pos, true, now);
+	}
+
+	/**
+	 * Open a video at its position, playing or paused. It's set as it was when it starts playing rather
+	 * than after a delay, as the page may take a while to load, e.g. in a car that's just been started.
+	 */
+	void reopen(Video v) {
+		String url = v.url();
+		if (YoutubeUrls.isVideoUrl(url)) {
+			reopening = v;
+			url = YoutubeUrls.withStartTime(url, v.position());
+		}
+		loadUrl(url);
+	}
+
+	// Called when this page's video starts playing
+	boolean isReopeningPaused() {
+		return (reopening != null) && !reopening.playing();
+	}
+
+	void videoPlaying() {
+		Video v = reopening;
+		if (v == null) return;
+		reopening = null;
+		// Pausing from the page, its pause event then updates the session as any other pause does.
+		// YouTube may also start a video that the page opens by itself muted: unmute it, or it would
+		// play muted, without taking the audio focus, as soon as it's resumed.
+		loadUrl("javascript:var v = document.querySelector('video');\n" +
+				(v.playing() ? "" : "if (v != null) v.pause();\n") +
+				"var p = document.getElementById('movie_player');\n" +
+				"try { if ((p != null) && p.unMute) p.unMute(); } catch (e) {}\n" +
+				"if (v != null) v.muted = false;");
+	}
+
+	@Override
+	protected void urlChanged(String url) {
+		if (YoutubeUrls.isVideoUrl(url)) {
+			// Another video opened before the reopened one started
+			if ((reopening != null) &&
+					!YoutubeUrls.videoId(url).equals(YoutubeUrls.videoId(reopening.url()))) reopening = null;
+			return;
+		}
+		// Leaving the video within the page (e.g. YouTube's own back button) leaves it like goBack(),
+		// even though YouTube keeps playing it as a muted preview
+		MediaSessionCallback cb = MainActivityDelegate.get(getContext()).getMediaSessionCallback();
+		if ((cb.getEngine() instanceof YoutubeMediaEngine eng) && (eng.getWebView() == this)) cb.stopEngine();
+	}
+
+	@Override
 	protected void pageLoaded(String uri) {
 		attachListeners();
 		injectSponsorBlock();
@@ -123,23 +229,76 @@ public class YoutubeWebView extends FermataWebView {
 		String debug = BuildConfig.D ? JS_EVENT + "(" + JS_VIDEO_FOUND + ", null);\n" : "";
 		String scale = getAddon().getScale().prefName();
 		loadUrl("javascript:\n" +
+				// Muted autoplay previews in the feeds reuse the player, they are not user playback.
+				// The video pages are the same as in isVideoUrl(): keep the two in sync.
+				"function isPreview(v) {\n" +
+				"  return v.muted && !/^\\/(watch|shorts|live|embed)/.test(location.pathname);\n" +
+				"}\n" +
+				"function videoEvent(v, e) {\n" +
+				"  if (isPreview(v)) {\n" +
+				"    if (!v.fermataPlaying) return;\n" +
+				"    e = " + JS_VIDEO_PAUSED + ";\n" +
+				"  }\n" +
+				"  v.fermataPlaying = (e === " + JS_VIDEO_PLAYING + ");\n" +
+				"  " + JS_EVENT + "(e, (e === " + JS_VIDEO_ENDED + ") ? fermataVideoUrl() : v.currentSrc);\n" +
+				"}\n" +
 				"function attachVideoListeners(v) {\n" +
 				"  if (v.getAttribute('FermataAttached') === 'true') return;\n" +
 				"  v.setAttribute('FermataAttached', 'true');\n" +
 				"  " + setScaleJs("v", scale) + "\n" + debug +
-				"  if ((v.currentTime > 0) && !v.paused && !v.ended) " + JS_EVENT + "(" + JS_VIDEO_PLAYING +
-				", v.currentSrc);\n" +
-				"  v.addEventListener('playing', function(e) {" + JS_EVENT + "(" + JS_VIDEO_PLAYING +
-				", v.currentSrc);});\n" +
-				"  v.addEventListener('pause', function(e) {" + JS_EVENT + "(" + JS_VIDEO_PAUSED +
-				", v.currentSrc);});\n" +
-				"  v.addEventListener('ended', function(e) {" + JS_EVENT + "(" + JS_VIDEO_ENDED +
-				", null);});\n" +
+				"  if ((v.currentTime > 0) && !v.paused && !v.ended) videoEvent(v, " + JS_VIDEO_PLAYING + ");\n" +
+				"  v.addEventListener('playing', function(e) {\n" +
+				"    v.fermataStopped = false;\n" +
+				"    videoEvent(v, " + JS_VIDEO_PLAYING + ");\n" +
+				"  });\n" +
+				// Stopping resets the position: not one to resume from. A muted video on a video page is still
+				// playback (only a muted one elsewhere is a feed preview), so its progress is saved too.
+				"  v.addEventListener('pause', function(e) {\n" +
+				"    if (!isPreview(v) && !v.fermataStopped) " + JS_EVENT + "(" + JS_VIDEO_PROGRESS +
+				", Math.floor(v.currentTime) + '|' + fermataVideoUrl());\n" +
+				"    videoEvent(v, " + JS_VIDEO_PAUSED + ");\n" +
+				"  });\n" +
+				"  v.addEventListener('timeupdate', function(e) {\n" +
+				"    if (isPreview(v) || v.fermataStopped) return;\n" +
+				"    var t = Math.floor(v.currentTime);\n" +
+				"    if ((t % 5 != 0) || (t === v.fermataProgress)) return;\n" +
+				"    v.fermataProgress = t;\n" +
+				"    " + JS_EVENT + "(" + JS_VIDEO_PROGRESS + ", t + '|' + fermataVideoUrl());\n" +
+				"  });\n" +
+				"  v.addEventListener('ended', function(e) { videoEvent(v, " + JS_VIDEO_ENDED + "); });\n" +
+				// A muted preview unmuted in place becomes the user's playback
+				"  v.addEventListener('volumechange', function(e) {\n" +
+				"    if (!v.paused && !v.fermataPlaying && !isPreview(v)) videoEvent(v, " + JS_VIDEO_PLAYING + ");\n" +
+				"  });\n" +
+				"}\n" +
+				// Search results and the home feed play videos inline, so the page URL is not
+				// always the video URL. The player element knows the video id.
+				"function fermataVideoUrl() {\n" +
+				"  var h = location.href;\n" +
+				"  if ((h.indexOf('/watch?') >= 0) || (h.indexOf('/shorts/') >= 0)) return h;\n" +
+				"  var p = document.getElementById('movie_player') ||" +
+				" document.querySelector('.html5-video-player');\n" +
+				"  try {\n" +
+				"    var d = p && p.getVideoData && p.getVideoData();\n" +
+				"    if (d && d.video_id) return location.origin + '/watch?v=' + d.video_id;\n" +
+				"  } catch (e) {}\n" +
+				"  try {\n" +
+				"    var u = p && p.getVideoUrl && p.getVideoUrl();\n" +
+				"    if (u) return u;\n" +
+				"  } catch (e) {}\n" +
+				"  return '';\n" +
 				"}\n" +
 				"function findVideo() {\n" +
 				"  var video = document.querySelectorAll('video');" +
 				"  video.forEach(attachVideoListeners);\n" +
 				"   setTimeout(findVideo, 1000);\n" +
+				"}\n" +
+				"if (!window.__fermataFullScreen) {\n" +
+				"  window.__fermataFullScreen = true;\n" +
+				"  document.addEventListener('fullscreenchange', function() {\n" +
+				"    var e = document.fullscreenElement;\n" +
+				"    " + JS_EVENT + "(" + JS_FULL_SCREEN + ", e ? e.tagName : null);\n" +
+				"  });\n" +
 				"}\n" +
 				"findVideo();");
 	}
@@ -164,30 +323,42 @@ public class YoutubeWebView extends FermataWebView {
 	 * aspect ratio is wrong. In the full screen of the player, the player lays the video out.
 	 */
 	protected boolean requestFullScreen() {
-		loadUrl("javascript:\n" +
-				"(function() {\n" +
+		// The player's own full screen button lets YouTube switch to its full screen layout and lay the video
+		// out. Without the button (e.g. Shorts) the player goes full screen, and without the player the bare
+		// video. A refused request falls back to the next one. Only the click can't tell, so whether full
+		// screen started is checked after a while.
+		loadUrl("javascript:(function() {\n" +
 				"  if (document.fullscreenElement || document.webkitFullscreenElement) return;\n" +
-				"  function request(e) {\n" +
-				"    if ('requestFullscreen' in e) e.requestFullscreen();\n" +
-				"    else if ('webkitRequestFullscreen' in e) e.webkitRequestFullscreen();\n" +
-				"    else " + JS_EVENT + "(" + JS_ERR + ", 'Method requestFullscreen not found in ' + e);\n" +
-				"  }\n" +
-				"  function requestPlayer() {\n" +
-				"    if (document.fullscreenElement || document.webkitFullscreenElement) return;\n" +
-				"    var p = document.querySelector('#player-container-id') ||\n" +
-				"      document.querySelector('#movie_player') ||\n" +
-				"      document.querySelector('.html5-video-player');\n" +
-				"    if (p == null) { var v = document.querySelector('video'); if (v != null) p = v.parentElement; }\n" +
-				"    if (p != null) request(p);\n" +
-				"    else " + JS_EVENT + "(" + JS_ERR + ", 'Player not found');\n" +
-				"  }\n" +
-				"  var b = document.querySelector('button.fullscreen-icon') ||\n" +
+				"  var v = document.querySelector('video');\n" +
+				"  var p = " + getAddon().youtubePlayerControls() + " && (\n" +
+				"    (v && v.closest('#player-container-id')) ||\n" +
+				"    document.querySelector('#player-container-id') ||\n" +
+				"    document.querySelector('#movie_player') ||\n" +
+				"    document.querySelector('.html5-video-player') ||\n" +
+				"    (v && v.parentElement));\n" +
+				"  if (!p && !v) { " + JS_EVENT + "(" + JS_ERR + ", 'Player not found'); return; }\n" +
+				"  var b = p && (p.querySelector('button.fullscreen-icon') ||\n" +
+				"    document.querySelector('button.fullscreen-icon') ||\n" +
 				"    document.querySelector('.ytp-fullscreen-button') ||\n" +
 				"    document.querySelector('button[aria-label*=\"ullscreen\"]') ||\n" +
-				"    document.querySelector('button[aria-label*=\"ull screen\"]');\n" +
-				"  if (b == null) { requestPlayer(); return; }\n" +
-				"  b.click();\n" +
-				"  setTimeout(requestPlayer, 1000);\n" +
+				"    document.querySelector('button[aria-label*=\"ull screen\"]'));\n" +
+				"  function fs(e) {\n" +
+				"    if ('requestFullscreen' in e) return e.requestFullscreen();\n" +
+				"    if ('webkitRequestFullscreen' in e) return Promise.resolve(e.webkitRequestFullscreen());\n" +
+				"    return Promise.reject('Method requestFullscreen not found in ' + e);\n" +
+				"  }\n" +
+				"  function err(e) { " + JS_EVENT + "(" + JS_ERR + ", '' + e); }\n" +
+				"  function video() { if (v) fs(v).catch(err); else err('Video not found'); }\n" +
+				"  function player() {\n" +
+				"    if (document.fullscreenElement || document.webkitFullscreenElement) return;\n" +
+				"    fs(p).catch(video);\n" +
+				"  }\n" +
+				"  if (!p) video();\n" +
+				"  else if (!b) player();\n" +
+				"  else {\n" +
+				"    b.click();\n" +
+				"    setTimeout(player, 1500);\n" +
+				"  }\n" +
 				"})();");
 		return true;
 	}
@@ -201,8 +372,9 @@ public class YoutubeWebView extends FermataWebView {
 	}
 
 	void stop() {
+		// Not a position to save for "Resume last video": the listeners skip the progress of this reset
 		loadUrl("javascript:var v = document.querySelector('video');\n" +
-				"if (v != null) { v.currentTime = 0; v.pause(); }");
+				"if (v != null) { v.fermataStopped = true; v.currentTime = 0; v.pause(); }");
 	}
 
 	void prev() {
@@ -214,16 +386,26 @@ public class YoutubeWebView extends FermataWebView {
 	}
 
 	private void prevNext(boolean next) {
-		FermataChromeClient chrome = getWebChromeClient();
-		if (chrome == null) return;
-		chrome.exitFullScreen().thenRun(() -> evaluateJavascript("""
-				function prevNextVideo() {
-				  const buttons = document.querySelectorAll('button.player-middle-controls-prev-next-button');
-				  console.log('Prev/Next buttons:', buttons);
-				  if (buttons) buttons[%d].click();
-				}
-				setTimeout(prevNextVideo, 600);
-				""".formatted(next ? 1 : 0), null));
+		evaluateJavascript("""
+				(function() {
+				  const p = document.querySelector('#movie_player') || document.querySelector('.html5-video-player');
+				  const fn = '%s';
+				  if (!p || (typeof p[fn] !== 'function')) return false;
+				  p[fn]();
+				  return true;
+				})();
+				""".formatted(next ? "nextVideo" : "previousVideo"), r -> {
+			if ("true".equals(r)) return;
+			// Player API not available, fall back to the page's prev/next buttons
+			FermataChromeClient chrome = getWebChromeClient();
+			if (chrome == null) return;
+			chrome.exitFullScreen().thenRun(() -> evaluateJavascript("""
+					setTimeout(() => {
+					  const buttons = document.querySelectorAll('button.player-middle-controls-prev-next-button');
+					  if (buttons.length > %1$d) buttons[%1$d].click();
+					}, 600);
+					""".formatted(next ? 1 : 0), null));
+		});
 	}
 
 	FutureSupplier<Long> getDuration() {
@@ -363,9 +545,18 @@ public class YoutubeWebView extends FermataWebView {
 	}
 
 	void setPosition(long position) {
-		double pos = position / 1000f;
-		loadUrl("javascript:var v = document.querySelector('video'); if (v != null) v.currentTime = " +
-				pos + ";");
+		double pos = position / 1000d;
+		// Seek through YouTube's player API when available: setting currentTime on the media
+		// element directly may be ignored or reverted by the player.
+		evaluateJavascript("""
+				(function() {
+				  const s = %s;
+				  const p = document.querySelector('#movie_player') || document.querySelector('.html5-video-player');
+				  if (p && (typeof p.seekTo === 'function')) { p.seekTo(s, true); return; }
+				  const v = document.querySelector('video');
+				  if (v != null) v.currentTime = s;
+				})();
+				""".formatted(Double.toString(pos)), null);
 	}
 
 	FutureSupplier<Float> getSpeed() {
@@ -394,7 +585,22 @@ public class YoutubeWebView extends FermataWebView {
 
 	FutureSupplier<String> getVideoTitle() {
 		Promise<String> p = new Promise<>();
-		evaluateJavascript("document.title", p::complete);
+		// The page title is updated only some time after a video is opened, the player knows it already
+		evaluateJavascript("""
+				(function() {
+				  var v = document.querySelector('video');
+				  var p = v && v.closest('#movie_player');
+				  var d = p && p.getVideoData && p.getVideoData();
+				  return (d && d.title) || document.title;
+				})()""", json -> {
+			// evaluateJavascript() returns its result as JSON, so a string comes quoted and escaped
+			try {
+				Object v = new JSONTokener(json).nextValue();
+				p.complete((v instanceof String) ? (String) v : null);
+			} catch (JSONException ex) {
+				p.complete(json);
+			}
+		});
 		return p;
 	}
 

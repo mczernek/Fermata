@@ -76,6 +76,13 @@ class YoutubeMediaEngine implements MediaEngine, OverlayMenu.SelectionHandler {
 	}
 
 	void playing(String url) {
+		// A video reopened paused while something else is playing (e.g. music in Fermata): leave that
+		// playback alone and only pause the video, which then plays when it's started from the page
+		if (web.isReopeningPaused() && cb.isPlaying() && (cb.getEngine() != this)) {
+			web.videoPlaying();
+			return;
+		}
+
 		if (BuildConfig.AUTO && web.getAddon().skipAd()) {
 			web.loadUrl("javascript:\n" +
 					"if (document.querySelectorAll('.ad-showing').length > 0) {\n" +
@@ -94,6 +101,7 @@ class YoutubeMediaEngine implements MediaEngine, OverlayMenu.SelectionHandler {
 		}
 		cb.setEngine(this);
 		cb.onEngineStarted(this);
+		web.videoPlaying();
 	}
 
 	void ended() {
@@ -102,8 +110,17 @@ class YoutubeMediaEngine implements MediaEngine, OverlayMenu.SelectionHandler {
 		if (cb.getEngine() == this) cb.onEngineEnded(this);
 	}
 
+	YoutubeWebView getWebView() {
+		return web;
+	}
+
+	void pageRemoved() {
+		if (cb.getEngine() == this) cb.stopEngine();
+	}
+
 	void paused() {
-		// Paused after another engine (e.g. a TV channel) has started: don't pause that one
+		// Only this page's playback: the video may be paused after another engine (e.g. a TV channel) has
+		// started, don't pause that one
 		if (cb.getEngine() != this) return;
 		ignorePause = true;
 		cb.pauseEngine();
