@@ -352,10 +352,6 @@ Apagado: pausa</string>
     <string name="watched_threshold_sub">Vídeo marcado como visto, si se ha visto más de este número de porcentajes</string>
 
     <string name="other">Otro</string>
-    <string name="check_updates">Buscar actualizaciones al inicio</string>
-    <string name="update">Actualizar</string>
-    <string name="update_question">Nueva versión %1$s está disponible.
-¿Te gustaría actualizar la aplicación\?</string>
     <string name="export_prefs">Exportar preferencias a archivo</string>
     <string name="export_prefs_sub">Exportar configuraciones, carpetas, listas de reproducción, etc. a un archivo</string>
     <string name="export_prefs_ok">Las preferencias se han guardado en el archivo %1$s.</string>

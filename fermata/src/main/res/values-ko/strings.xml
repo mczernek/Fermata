@@ -351,9 +351,6 @@
     <string name="watched_threshold_sub">아래의 표시된 % 부분까지 동영상 시청시, 동영상 시청이 완료 된 것으로 마크 합니다.</string>
 
     <string name="other">기타</string>
-    <string name="check_updates">시작시 업데이트 확인</string>
-    <string name="update">업데이트</string>
-    <string name="update_question">새로운 버전 %1$s 가 출시 되었습니다.\n앱을 업데이트 하시겠습니까?</string>
     <string name="export_prefs">환경설정을 파일로 내보내기</string>
     <string name="export_prefs_sub">설정, 폴더, 재생목록 등을 파일로 내보내기</string>
     <string name="export_prefs_ok">설정이 파일에 저장 되었습니다: %1$s.</string>

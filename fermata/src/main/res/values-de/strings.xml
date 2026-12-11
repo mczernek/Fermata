@@ -351,9 +351,6 @@
     <string name="watched_threshold_sub">Video wird als "angesehen" markiert, wenn mehr als angegebene Prozentzahl angesehen wurde</string>
 
     <string name="other">Sonstiges</string>
-    <string name="check_updates">Beim Start auf Updates prüfen</string>
-    <string name="update">Update</string>
-    <string name="update_question">Eine neue Version %1$s ist verfügbar.\nWollen Sie die App aktualisieren?</string>
     <string name="export_prefs">Einstellungen als Datei exportieren (Sicherung)</string>
     <string name="export_prefs_sub">Exportieren von Einstellungen, Ordnern, Playlisten usw. in eine Sicherungsdatei</string>
     <string name="export_prefs_ok">Die Einstellungen wurden in einer Datei %1$s gesichert</string>

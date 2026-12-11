@@ -367,9 +367,6 @@
     <string name="watched_threshold_sub">Marked video as watched, if more than this number of percentages has been watched</string>
 
     <string name="other">Other</string>
-    <string name="check_updates">Check for updates on startup</string>
-    <string name="update">Update</string>
-    <string name="update_question">New version %1$s is available.\nWould you like to update the app?</string>
     <string name="export_prefs">Export preferences to file</string>
     <string name="export_prefs_sub">Export settings, folders, playlists etc. to file</string>
     <string name="export_prefs_ok">Preferences have been saved in file %1$s.</string>
