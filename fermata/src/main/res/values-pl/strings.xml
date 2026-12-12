@@ -344,9 +344,6 @@
     <string name="watched_threshold_sub">Oznacz film jako obejrzany, jeśli obejrzano więcej niż podaną liczbę procentową</string>
 
     <string name="other">Inne</string>
-    <string name="check_updates">Sprawdź dostępność aktualizacji podczas uruchamiania</string>
-    <string name="update">Aktualizacja</string>
-    <string name="update_question">Dostępna jest nowa wersja %1$s.\nCzy chcesz zaktualizować aplikację?</string>
     <string name="export_prefs">Eksportuj ustawienia do pliku</string>
     <string name="export_prefs_sub">Eksportuj ustawienia, foldery, listy odtwarzania itp. do pliku</string>
     <string name="export_prefs_ok">Ustawienia zostały zapisane w pliku %1$s.</string>

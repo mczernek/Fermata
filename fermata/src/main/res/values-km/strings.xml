@@ -344,9 +344,6 @@
     <string name="watched_threshold_sub">សម្គាល់​វីដេអូ​ថា​បាន​មើល ប្រសិន​បើ​ច្រើន​ជាង​ភាគរយ​នេះ​ត្រូវ​បាន​មើល</string>
 
     <string name="other">ផ្សេងទៀត</string>
-    <string name="check_updates">ពិនិត្យ​មើល​បច្ចុប្បន្នភាព​នៅពេល​ចាប់ផ្ដើម</string>
-    <string name="update">អាប់ដេត</string>
-    <string name="update_question">កំណែ​ថ្មី %1$s មាន​ហើយ។\nតើ​អ្នក​ចង់​ធ្វើ​បច្ចុប្បន្នភាព​កម្មវិធី​ដែរ​ឬ​ទេ?</string>
     <string name="export_prefs">ចំណូលចិត្តនាំចេញទៅឯកសារ</string>
     <string name="export_prefs_sub">នាំចេញការកំណត់ ថតឯកសារ បញ្ជីចាក់។ល។ ទៅ​ឯកសារ</string>
     <string name="export_prefs_ok">ចំណូលចិត្ត​ត្រូវ​បាន​រក្សា​ទុក​ក្នុង​ឯកសារ %1$s។</string>

@@ -726,11 +726,6 @@ public class SettingsFragment extends MainActivityFragment
 			});
 		}
 		if (BuildConfig.AUTO) {
-			sub1.addBooleanPref(o -> {
-				o.store = a.getPrefs();
-				o.pref = MainActivityPrefs.CHECK_UPDATES;
-				o.title = R.string.check_updates;
-			});
 			if (!a.isCarActivityNotMirror()) {
 				sub1.addButton(o -> {
 					o.title = R.string.open_log;

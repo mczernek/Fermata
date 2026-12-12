@@ -351,9 +351,6 @@
     <string name="watched_threshold_sub">Marquer la vidéo comme vue, si plus de ce pourcentage a été visionné</string>
 
     <string name="other">Autre</string>
-    <string name="check_updates">Vérifier les mises à jour au démarrage</string>
-    <string name="update">Mise à jour</string>
-    <string name="update_question">Une nouvelle version %1$s est disponible.\nVoulez-vous mettre à jour l\'application ?</string>
     <string name="export_prefs">Exporter les préférences vers un fichier</string>
     <string name="export_prefs_sub">Exporter les paramètres, dossiers, listes de lecture, etc. vers un fichier</string>
     <string name="export_prefs_ok">Les préférences ont été enregistrées dans le fichier %1$s.</string>

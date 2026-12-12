@@ -351,9 +351,6 @@
     <string name="watched_threshold_sub">將影片標示為已觀看之百分比</string>
 
     <string name="other">其他</string>
-    <string name="check_updates">啟動時檢查更新</string>
-    <string name="update">更新</string>
-    <string name="update_question">已有新版本 %1$s 提供更新. \n要更新應用程式嗎?</string>
     <string name="export_prefs">匯出偏好至檔案</string>
     <string name="export_prefs_sub">匯出設定、檔案夾及播放清單至檔案</string>
     <string name="export_prefs_ok">偏好已存至檔案 %1$s.</string>

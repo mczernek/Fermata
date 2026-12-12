@@ -344,9 +344,6 @@
     <string name="watched_threshold_sub">Označi video kao gledan, ako je više od ovog postotka pregledano</string>
 
     <string name="other">Ostalo</string>
-    <string name="check_updates">Provjeri ažuriranja prilikom pokretanja</string>
-    <string name="update">Ažuriraj</string>
-    <string name="update_question">Nova verzija %1$s je dostupna.\nŽelite li ažurirati aplikaciju?</string>
     <string name="export_prefs">Izvezi postavke u datoteku</string>
     <string name="export_prefs_sub">Izvezi postavke, mape, popise za reprodukciju itd. u datoteku</string>
     <string name="export_prefs_ok">Postavke su spremljene u datoteku %1$s.</string>

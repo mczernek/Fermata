@@ -344,9 +344,6 @@
     <string name="watched_threshold_sub">Contrassegna video come visto, se è stata superata questa percentuale</string>
 
     <string name="other">Altro</string>
-    <string name="check_updates">Controlla aggiornamenti all\'avvio</string>
-    <string name="update">Aggiorna</string>
-    <string name="update_question">Nuova versione disponibile: %1$s.\nVuoi aggiornare l\'app?</string>
     <string name="export_prefs">Backup preferenze</string>
     <string name="export_prefs_sub">Esporta impostazioni, cartelle, playlist, etc. su file</string>
     <string name="export_prefs_ok">Preferenze salvate nel file %1$s</string>

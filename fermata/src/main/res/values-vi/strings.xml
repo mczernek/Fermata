@@ -344,9 +344,6 @@
     <string name="watched_threshold_sub">Đã đánh dấu video là đã xem nếu nhiều hơn số phần trăm này được xem</string>
 
     <string name="other">Khác</string>
-    <string name="check_updates">Kiểm tra cập khi khởi động ứng dụng</string>
-    <string name="update">Cập nhật</string>
-    <string name="update_question">Phiên bản mới %1$s khả dụng.\nBạn có muốn cập nhật ứng dụng không?</string>
     <string name="export_prefs">Xuất cấu hình cài đặt ra tệp tin</string>
     <string name="export_prefs_sub">Xuất cấu hình cài đặt, thư mục, danh sách phát, v.v. sang tệp</string>
     <string name="export_prefs_ok">Cấu hình cài đặt đã được lưu trong tệp tin %1$s.</string>

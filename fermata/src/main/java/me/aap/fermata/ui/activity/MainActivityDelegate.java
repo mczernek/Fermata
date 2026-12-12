@@ -345,7 +345,7 @@ public class MainActivityDelegate extends ActivityDelegate
 
 	private void defaultIntent() {
 		if (getActiveFragment() != null) {
-			checkUpdates();
+			startupMaintenance();
 			return;
 		}
 
@@ -361,21 +361,20 @@ public class MainActivityDelegate extends ActivityDelegate
 
 			if (addon instanceof FermataFragmentAddon) {
 				showFragment(((FermataFragmentAddon) addon).getFragmentId());
-				checkUpdates();
+				startupMaintenance();
 				return;
 			}
 		}
 
 		// The home screen - the hub of the streaming services, TV and the local media
 		showHome();
-		checkUpdates();
+		startupMaintenance();
 	}
 
-	private void checkUpdates() {
+	private void startupMaintenance() {
 		if (!AUTO) return;
-		if (getAppActivity() instanceof MainActivity a) a.uninstallControl().thenRun(() -> {
-			if (getPrefs().getCheckUpdatesPref()) a.checkUpdates();
-		});
+		if (getAppActivity() instanceof MainActivity a)
+			a.uninstallControl().thenRun(a::deleteUpdateLeftovers);
 	}
 
 	@Override

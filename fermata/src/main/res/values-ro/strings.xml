@@ -344,9 +344,6 @@
     <string name="watched_threshold_sub">Videoclip marcat ca vizionat, dacă a fost vizionat mai mult de acest număr de procente</string>
 
     <string name="other">Altele</string>
-    <string name="check_updates">Verifică actualizări la pornire</string>
-    <string name="update">Actualizare</string>
-    <string name="update_question">Este disponibilă o nouă versiune %1$s.\nDorești să actualizezi aplicația?</string>
     <string name="export_prefs">Exportă preferințele în fișier</string>
     <string name="export_prefs_sub">Exportă setările, dosarele, listele de redare etc. în fișier</string>
     <string name="export_prefs_ok">Preferințele au fost salvate în fișierul %1$s.</string>

@@ -353,9 +353,6 @@
     <string name="watched_threshold_sub">Видеоклипът се маркира като изгледан, ако са изгледани повече от този процент</string>
 
     <string name="other">Други</string>
-    <string name="check_updates">Проверка за актуализации при стартиране</string>
-    <string name="update">Актуализация</string>
-    <string name="update_question">Налична е нова версия %1$s.\nИскате ли да актуализирате приложението?</string>
     <string name="export_prefs">Експортиране на предпочитанията във файл</string>
     <string name="export_prefs_sub">Експортиране на настройки, папки, плейлисти и др. във файл</string>
     <string name="export_prefs_ok">Предпочитанията са запазени във файл %1$s.</string>
