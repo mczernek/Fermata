@@ -131,9 +131,9 @@ public class FullScreenCarService extends CarAppService {
 		}
 
 		@Override
-		public void onStableAreaChanged(@NonNull Rect stableArea) {
-			Log.d("Stable area changed: ", stableArea);
-			display.setContentArea(stableArea);
+		public void onVisibleAreaChanged(@NonNull Rect visibleArea) {
+			Log.i("Visible area changed: ", visibleArea);
+			display.setVisibleArea(visibleArea);
 		}
 
 		@Override

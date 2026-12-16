@@ -12,7 +12,7 @@ import static me.aap.utils.ui.UiUtils.ID_NULL;
 import android.app.Dialog;
 import android.content.Context;
 import android.content.Intent;
-import android.graphics.Rect;
+import android.graphics.Color;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -40,6 +40,8 @@ import androidx.fragment.app.FragmentController;
 import androidx.fragment.app.FragmentHostCallback;
 import androidx.fragment.app.FragmentManager;
 
+import com.google.android.material.color.MaterialColors;
+
 import me.aap.fermata.FermataApplication;
 import me.aap.fermata.R;
 import me.aap.fermata.addon.AddonManager;
@@ -48,6 +50,7 @@ import me.aap.fermata.media.service.FermataMediaServiceConnection;
 import me.aap.fermata.ui.activity.CarSessions;
 import me.aap.fermata.ui.activity.FermataActivity;
 import me.aap.fermata.ui.activity.MainActivityDelegate;
+import me.aap.fermata.ui.activity.MainActivityListener;
 import me.aap.utils.async.FutureSupplier;
 import me.aap.utils.function.Supplier;
 import me.aap.utils.log.Log;
@@ -60,7 +63,8 @@ import me.aap.utils.ui.UiUtils;
  * untrusted virtual display. The UI is shown in a private presentation window instead and the
  * fragments are hosted by a {@link FragmentController}.
  */
-final class CarDisplayHost extends ContextThemeWrapper implements FermataActivity {
+final class CarDisplayHost extends ContextThemeWrapper
+		implements FermataActivity, MainActivityListener {
 	private static FermataMediaServiceConnection service;
 	private final FragmentController fragments;
 	private final Dialog window;
@@ -75,6 +79,9 @@ final class CarDisplayHost extends ContextThemeWrapper implements FermataActivit
 	private boolean destroyed;
 	@Nullable
 	private View suspendedView;
+	@Nullable
+	private CarInsets carInsets;
+	private CarInsets.Insets insets = CarInsets.Insets.NONE;
 
 	/**
 	 * @param initialAddon the class name of the addon to show on start, or null
@@ -143,6 +150,8 @@ final class CarDisplayHost extends ContextThemeWrapper implements FermataActivit
 		delegate = completed(d);
 		window.show();
 		d.onActivityCreate(null);
+		d.addBroadcastListener(this, MODE_CHANGED | FRAGMENT_CONTENT_CHANGED | ACTIVITY_DESTROY);
+		updateInsets();
 		// The media card in the car opens this app
 		Class<?> carApp = CarDisplay.get().getCarApp();
 		if (carApp != null) CarService.setMediaCardTarget(d.getMediaSessionCallback(), carApp);
@@ -177,9 +186,36 @@ final class CarDisplayHost extends ContextThemeWrapper implements FermataActivit
 	/**
 	 * Keep the content out of the areas, covered by the car UI.
 	 */
-	void setContentInsets(Rect insets) {
+	void setInsets(CarInsets insets) {
+		carInsets = insets;
+		updateInsets();
+	}
+
+	/**
+	 * The insets, currently applied to the content.
+	 */
+	CarInsets.Insets getInsets() {
+		return insets;
+	}
+
+	/**
+	 * A full screen video (our own or of a web site) is centered on the screen, everything else fills
+	 * the area, not covered by the car UI. The area under the car UI has the color of the background.
+	 */
+	private void updateInsets() {
 		View content = window.findViewById(android.R.id.content);
-		if (content != null) content.setPadding(insets.left, insets.top, insets.right, insets.bottom);
+		if ((content == null) || (carInsets == null)) return;
+		var d = delegate.peek();
+		boolean video = (d != null) && d.isVideoMode() && !d.getBody().isBothMode();
+		insets = video ? carInsets.getVideoInsets() : carInsets.getContentInsets();
+		content.setPadding(insets.left(), insets.top(), insets.right(), insets.bottom());
+		content.setBackgroundColor(video ? Color.BLACK :
+				MaterialColors.getColor(this, android.R.attr.colorBackground, Color.BLACK));
+	}
+
+	@Override
+	public void onActivityEvent(MainActivityDelegate a, long e) {
+		if (!handleActivityDestroyEvent(a, e)) updateInsets();
 	}
 
 	/**
