@@ -9,7 +9,9 @@
     <attr name="appVideoInfoStyle" format="reference" />
 
     <style name="AppTheme" parent="Theme.Utils.Base">
-        <item name="android:forceDarkAllowed" tools:targetApi="q">true</item>
+        <!-- The themes have their own dark colors. Otherwise, Android darkens the light ones, when the
+             UI is created again in the light mode: the window is kept and still has the dark one. -->
+        <item name="android:forceDarkAllowed" tools:targetApi="q">false</item>
         <item name="android:isLightTheme" tools:targetApi="q">false</item>
         <item name="android:navigationBarColor">?attr/colorPrimary</item>
         <item name="android:windowBackground">@drawable/app_background</item>
