@@ -73,6 +73,51 @@ public class CarInsetsTest extends Assert {
 	}
 
 	@Test
+	public void panelAtTheTopAndAnotherEdgeChangedWhileTheButtonsAreHidden() {
+		int pane = 450;
+		for (int panel : new int[]{STRIP, PANEL}) {
+			insets.setSurface(W, H, 2f);
+			insets.setSurface(W, H, 1f);
+			report(0, panel + STRIP, 0, 0);
+			report(0, panel, 0, 0);
+			report(pane, panel, 0, 0);
+			assertContent(pane, panel, 0, 0);
+			assertVideo(pane, panel, 0, panel);
+			report(pane, panel + STRIP, 0, 0);
+			assertContent(pane, panel, 0, 0);
+			report(0, panel, 0, 0);
+			assertContent(0, panel, 0, 0);
+			report(0, panel, 0, 50);
+			assertContent(0, panel, 0, 50);
+			assertVideo(0, panel, 0, panel);
+		}
+	}
+
+	@Test
+	public void panelAtTheTopAndAnotherEdgeChangedWhileTheButtonsAreShown() {
+		int pane = 450;
+		report(0, STRIP + STRIP, 0, 0);
+		report(0, STRIP, 0, 0);
+		report(pane, STRIP + STRIP, 0, 0);
+		assertContent(pane, STRIP, 0, 0);
+		// Closed together with hiding the buttons
+		report(0, STRIP, 0, 0);
+		assertContent(0, STRIP, 0, 0);
+	}
+
+	@Test
+	public void panelMovedFromTheTopIsReplacedByTheButtons() {
+		report(0, STRIP + STRIP, 0, 0);
+		report(0, STRIP, 0, 0);
+		// The strip is as high as the panel was
+		report(PANEL, STRIP, 0, 0);
+		report(PANEL, 0, 0, 0);
+		assertContent(PANEL, 0, 0, 0);
+		report(PANEL, STRIP, 0, 0);
+		assertContent(PANEL, 0, 0, 0);
+	}
+
+	@Test
 	public void contentDoesNotMoveWhenTheButtonsAreShownAndHidden() {
 		report(PANEL, STRIP, STRIP, 0);
 		report(PANEL, 0, 0, 0);

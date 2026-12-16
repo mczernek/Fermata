@@ -64,10 +64,12 @@ final class CarInsets {
 		int b = Math.max(0, height - areaBottom);
 
 		if (!known || (l != left) || (b != bottom) || isPanelMoved(t, r)) {
+			// Only another edge has been changed, if the top is the same or the buttons are added to it. If
+			// it's a coincidence, the next area, reported without the buttons, has a smaller top inset.
+			topExact = known && topExact && (t >= top) && (t <= top + MAX_STRIP_DP * density);
+			if (!topExact) top = t;
 			known = true;
-			topExact = false;
 			left = l;
-			top = t;
 			right = r;
 			bottom = b;
 		} else if (t <= top) {
