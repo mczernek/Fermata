@@ -26,6 +26,7 @@ import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatDelegate;
+import androidx.lifecycle.Lifecycle;
 
 import com.google.android.play.core.splitcompat.SplitCompat;
 
@@ -142,6 +143,11 @@ public class MainActivity extends SplitCompatActivityBase
 	@Override
 	public boolean isCarActivity() {
 		return false;
+	}
+
+	@Override
+	public boolean isInBackground() {
+		return !getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.RESUMED);
 	}
 
 	@SuppressWarnings("unchecked")

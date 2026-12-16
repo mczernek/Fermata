@@ -474,7 +474,7 @@ public class MainActivityDelegate extends ActivityDelegate
 	/**
 	 * The light or dark mode of the system (the phone or the car) may have been changed. The UI is
 	 * created again in the new mode. If that would interrupt the user, it's done afterwards, see
-	 * {@link #isNightModePostponed()}.
+	 * {@link #isNightModePostponed()}. In the background, it's done when the activity is resumed.
 	 */
 	public void updateNightMode(int uiMode) {
 		boolean night = NightMode.isNight(getPrefs().getThemePref(isCarActivity()), uiMode);
@@ -492,6 +492,8 @@ public class MainActivityDelegate extends ActivityDelegate
 		postDelayed(() -> {
 			nightModeCheckScheduled = false;
 			if (!nightModeChanged || isRecreating()) return;
+			// Checked again in onActivityResume()
+			if (getAppActivity().isInBackground()) return;
 			if (isNightModePostponed()) {
 				scheduleNightModeCheck(NIGHT_MODE_CHECK_INTERVAL);
 				return;
@@ -524,6 +526,7 @@ public class MainActivityDelegate extends ActivityDelegate
 		super.onActivityResume();
 		checkMirroringMode(true);
 		onHostShown();
+		if (nightModeChanged) applyNightMode();
 		if (AUTO && getAppActivity().isCarActivity())
 			getMediaServiceBinder().getMediaSessionCallback().onCarScreenShown(getAppActivity());
 		for (FermataAddon addon : AddonManager.get().getAddons()) {

@@ -92,8 +92,13 @@ When the mode changes, the UI is created again on the same screen
 (`isNightModePostponed`, checked every 2 s): while a video is shown in full screen or our own one next
 to the list, while the keyboard, a menu or a dialog is open, on the screens that can't be restored by
 their id (`NightMode.isRestorable`: forms like Add playlist, the file picker, About), and while a car
-app is covered by the "Open in another car app" hint. Until then the whole UI keeps the old mode: its
-context has a fixed `uiMode`, so never mix it with the colors of the new one.
+app is covered by the "Open in another car app" hint. While the phone app is in the background, nothing
+is checked: the switch is made when the app is opened again (`FermataActivity.isInBackground`), because
+a stopped activity has already saved its state and would come back on Home. Until then the whole UI
+keeps the old mode: its context has a fixed `uiMode`, so never mix it with the colors of the new one.
+
+Android's own darkening (`android:forceDarkAllowed`) stays off: it would darken the light palette after
+a few switches. Check at least two switches in a row, in both directions.
 
 The web pages are moved to the new UI, not loaded again, on the phone and in the car, also when
 another screen is shown (`MainActivityFragment.isKeptOnRecreate`): a filled web form stays, a playing

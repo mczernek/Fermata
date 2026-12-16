@@ -69,6 +69,14 @@ public interface FermataActivity extends AppActivity {
 		return false;
 	}
 
+	/**
+	 * The activity is not in the foreground. It must not be created again now: its state may have been
+	 * already saved and the current screen would be lost.
+	 */
+	default boolean isInBackground() {
+		return false;
+	}
+
 	default boolean setTextInput(String text) {
 		return false;
 	}
