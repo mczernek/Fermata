@@ -187,9 +187,11 @@ public final class CarDisplay {
 		if ((h != host) || (vd == null)) return;
 		finishScroll();
 		int id = h.getActiveFragmentId();
+		int[] kept = h.getKeptFragments();
 		host = null;
 		h.destroy(true);
 		createHost(vd, null, id);
+		host.restoreKeptFragments(kept);
 	}
 
 	/**

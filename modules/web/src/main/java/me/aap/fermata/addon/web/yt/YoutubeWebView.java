@@ -132,10 +132,11 @@ public class YoutubeWebView extends FermataWebView {
 	public void onActivityEvent(MainActivityDelegate a, long e) {
 		// The page is gone with its activity (e.g. Fermata Auto exited from Android Auto), and nothing
 		// can continue its playback. Switching to another section only detaches it until it's shown again.
-		if ((e == ACTIVITY_DESTROY) && (js != null)) {
+		// When the UI is created again in the other mode (light or dark), the page is moved to the new one.
+		if ((e == ACTIVITY_DESTROY) && (js != null) && !a.isRecreating()) {
 			if (!a.isCarActivityNotMirror()) {
 				js.pageRemoved();
-			} else if (!a.isRecreating()) {
+			} else {
 				// The page is shared by the car apps (see WebSession). Android Auto destroys the activity also
 				// to create it again in the other mode (light or dark), then the page is claimed right away.
 				long time = movedTime;
@@ -145,6 +146,12 @@ public class YoutubeWebView extends FermataWebView {
 			}
 		}
 		super.onActivityEvent(a, e);
+	}
+
+	@Override
+	public void destroy() {
+		if (js != null) js.pageRemoved();
+		super.destroy();
 	}
 
 	/**

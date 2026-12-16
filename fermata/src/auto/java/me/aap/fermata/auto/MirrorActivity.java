@@ -46,7 +46,7 @@ public class MirrorActivity extends CarActivity implements SurfaceHolder.Callbac
 	@Override
 	protected void attachBaseContext(Context base) {
 		super.attachBaseContext(MainActivityDelegate.attachCarBaseContext(base,
-				base.getResources().getConfiguration().uiMode));
+				base.getResources().getConfiguration().uiMode, false));
 	}
 
 	@Override

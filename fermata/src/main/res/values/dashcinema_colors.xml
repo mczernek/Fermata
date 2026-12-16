@@ -28,6 +28,7 @@
     <color name="dc_video_panel">#EB0A1417</color>
     <color name="dc_video_line">#24383F</color>
     <color name="dc_video_text">#F3EEE4</color>
+    <color name="dc_video_accent">#F2A65A</color>
     <color name="dc_logo_box">#1A2C33</color>
 
     <!-- One color per service, solid for the tiles, dim for the group rows -->

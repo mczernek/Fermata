@@ -165,6 +165,8 @@ public class MainActivityDelegate extends ActivityDelegate
 	public static final String INTENT_ACTION_UPDATE = "update";
 	public static final String INTENT_ACTION_FINISH = "finish";
 	private static final String INTENT_SCHEME = "fermata";
+	// How often it's checked, whether the postponed light or dark mode can be applied, ms
+	private static final long NIGHT_MODE_CHECK_INTERVAL = 2000;
 	private final HandlerExecutor handler = new HandlerExecutor(App.get().getHandler().getLooper());
 	private final NavBarMediator navBarMediator = new NavBarMediator();
 	private final FermataServiceUiBinder mediaServiceBinder;
@@ -185,6 +187,8 @@ public class MainActivityDelegate extends ActivityDelegate
 	 */
 	private final int initialUiMode;
 	private boolean nightModeChanged;
+	private boolean nightModeCheckScheduled;
+	private int[] keptFragments = {};
 	private boolean siteVideoMode;
 	/**
 	 * The site's video is played by the media session (YouTube), see {@link #getSiteVideoEngine()}.
@@ -217,12 +221,14 @@ public class MainActivityDelegate extends ActivityDelegate
 	 * androidx.appcompat.app.AppCompatDelegate#setLocalNightMode(int)}.
 	 *
 	 * @param uiMode the uiMode of the car
+	 * @param fixed  whether the mode must be kept, when the configuration of ctx is changed, e.g. of the
+	 *               phone
 	 */
-	public static Context attachCarBaseContext(Context ctx, int uiMode) {
+	public static Context attachCarBaseContext(Context ctx, int uiMode, boolean fixed) {
 		MainActivityPrefs prefs = Prefs.instance;
 		boolean night = NightMode.isNight(prefs.getThemePref(true), uiMode);
 		Context base = attachBaseContext(ctx);
-		if ((base == ctx) &&
+		if (!fixed && (base == ctx) &&
 				(NightMode.isNight(MainActivityPrefs.THEME_SYSTEM, ctx.getResources().getConfiguration().uiMode) == night))
 			return ctx;
 		// The configuration of the base context is not inherited
@@ -272,13 +278,16 @@ public class MainActivityDelegate extends ActivityDelegate
 		getPrefs().addBroadcastListener(this);
 		int navId;
 		int fragmentId;
+		int[] kept;
 
 		if (state != null) {
 			navId = state.getInt("navId", ID_NULL);
 			fragmentId = state.getInt("fragmentId", ID_NULL);
+			kept = state.getIntArray("keptFragments");
 		} else {
 			navId = ID_NULL;
 			fragmentId = ID_NULL;
+			kept = null;
 		}
 
 		AppActivity a = getAppActivity();
@@ -307,6 +316,7 @@ public class MainActivityDelegate extends ActivityDelegate
 			if (fragmentId != ID_NULL) {
 				setActiveNavItemId(navId);
 				showFragment(fragmentId);
+				if (kept != null) restoreKeptFragments(kept);
 				return;
 			}
 
@@ -418,6 +428,41 @@ public class MainActivityDelegate extends ActivityDelegate
 		if (isRecreating()) {
 			outState.putInt("navId", getActiveNavItemId());
 			outState.putInt("fragmentId", getActiveFragmentId());
+			outState.putIntArray("keptFragments", keptFragments);
+		}
+	}
+
+	@Override
+	protected void onActivityStop() {
+		// Before the fragments are removed
+		if (isRecreating()) keptFragments = getKeptFragments();
+		super.onActivityStop();
+	}
+
+	/**
+	 * The ids of the fragments, that must be created again together with the UI, even if they are
+	 * hidden, see {@link MainActivityFragment#isKeptOnRecreate()}.
+	 */
+	public int[] getKeptFragments() {
+		return getSupportFragmentManager().getFragments().stream()
+				.filter(f -> (f instanceof MainActivityFragment m) && m.isKeptOnRecreate())
+				.mapToInt(f -> ((MainActivityFragment) f).getFragmentId()).toArray();
+	}
+
+	/**
+	 * Creates the fragments, returned by {@link #getKeptFragments()} of the previous UI. The active
+	 * one is already shown, the others are hidden.
+	 */
+	public void restoreKeptFragments(int[] ids) {
+		var fm = getSupportFragmentManager();
+		for (int id : ids) {
+			if ((id == getActiveFragmentId()) || !AddonManager.get().hasAddon(id)) continue;
+			try {
+				var f = createFragment(id);
+				fm.beginTransaction().add(getFrameContainerId(), f).hide(f).commitNowAllowingStateLoss();
+			} catch (IllegalStateException err) {
+				Log.e(err, "Failed to restore fragment ", id);
+			}
 		}
 	}
 
@@ -428,8 +473,8 @@ public class MainActivityDelegate extends ActivityDelegate
 
 	/**
 	 * The light or dark mode of the system (the phone or the car) may have been changed. The UI is
-	 * created again in the new mode. Not, while a video or the keyboard is shown: then it's done
-	 * afterwards.
+	 * created again in the new mode. If that would interrupt the user, it's done afterwards, see
+	 * {@link #isNightModePostponed()}.
 	 */
 	public void updateNightMode(int uiMode) {
 		boolean night = NightMode.isNight(getPrefs().getThemePref(isCarActivity()), uiMode);
@@ -439,16 +484,39 @@ public class MainActivityDelegate extends ActivityDelegate
 	}
 
 	private void applyNightMode() {
-		if (!nightModeChanged || isRecreating() || isVideoMode()) return;
-		if (getAppActivity().isInputActive()) {
-			postDelayed(this::applyNightMode, 3000);
-			return;
-		}
-		post(() -> {
-			if (!nightModeChanged || isRecreating() || isVideoMode()) return;
+		if (!nightModeCheckScheduled) scheduleNightModeCheck(0);
+	}
+
+	private void scheduleNightModeCheck(long delay) {
+		nightModeCheckScheduled = true;
+		postDelayed(() -> {
+			nightModeCheckScheduled = false;
+			if (!nightModeChanged || isRecreating()) return;
+			if (isNightModePostponed()) {
+				scheduleNightModeCheck(NIGHT_MODE_CHECK_INTERVAL);
+				return;
+			}
 			Log.i("The light or dark mode has been changed, recreating ", getAppActivity());
 			super.recreate();
-		});
+		}, delay);
+	}
+
+	/**
+	 * The UI is not created again during a full screen video, while the user is typing, or while
+	 * something is open, that can't be restored: a menu, a dialog, a form or the file picker.
+	 */
+	private boolean isNightModePostponed() {
+		return isVideoMode() || isMenuActive() || isKeyboardShown() ||
+				!NightMode.isRestorable(getActiveFragmentId()) || getAppActivity().isSuspended();
+	}
+
+	private boolean isKeyboardShown() {
+		FermataActivity a = getAppActivity();
+		if (a.isInputActive()) return true;
+		// The car apps have their own keyboard
+		if (a.isCarActivity()) return false;
+		var insets = ViewCompat.getRootWindowInsets(getWindow().getDecorView());
+		return (insets != null) && insets.isVisible(WindowInsetsCompat.Type.ime());
 	}
 
 	@Override
@@ -764,7 +832,6 @@ public class MainActivityDelegate extends ActivityDelegate
 			keepScreenOn(false);
 			if (cp != null) cp.disableVideoMode();
 			if (exitFullScreen != null) exitFullScreen.hide();
-			applyNightMode();
 		}
 
 		if (!checkMirroringMode(false)) {
@@ -847,6 +914,15 @@ public class MainActivityDelegate extends ActivityDelegate
 		if (!isSiteVideoMode() || !sessionSiteVideo) return null;
 		MediaEngine eng = getMediaSessionCallback().getEngine();
 		return ((eng != null) && (eng.getId() == MediaPrefs.MEDIA_ENG_YT) && eng.canSeek()) ? eng : null;
+	}
+
+	/**
+	 * Our own video is in full screen and the UI is in the light mode. The panels shown over the video
+	 * are dark then, a bright panel on the black screen is dazzling.
+	 */
+	public boolean isDarkPanelsRequired() {
+		return isVideoMode() && !getBody().isBothMode() &&
+				!NightMode.isNight(MainActivityPrefs.THEME_SYSTEM, initialUiMode);
 	}
 
 	public void setContentLoading(FutureSupplier<?> contentLoading) {

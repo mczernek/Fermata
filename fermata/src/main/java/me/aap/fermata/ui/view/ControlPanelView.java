@@ -9,7 +9,10 @@ import static me.aap.utils.ui.UiUtils.isVisible;
 import static me.aap.utils.ui.UiUtils.toIntPx;
 
 import android.content.Context;
+import android.content.res.ColorStateList;
 import android.content.res.TypedArray;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.Drawable;
 import android.os.Bundle;
 import android.os.Parcelable;
 import android.util.AttributeSet;
@@ -17,17 +20,22 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ImageView;
+import android.widget.SeekBar;
 import android.widget.TextView;
 
+import androidx.annotation.ColorRes;
 import androidx.annotation.DimenRes;
 import androidx.annotation.IdRes;
 import androidx.annotation.Nullable;
 import androidx.annotation.StyleRes;
 import androidx.constraintlayout.widget.ConstraintLayout;
+import androidx.core.content.ContextCompat;
+import androidx.core.graphics.ColorUtils;
 import androidx.core.view.GestureDetectorCompat;
 
 import com.google.android.material.textview.MaterialTextView;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import me.aap.fermata.R;
@@ -88,6 +96,11 @@ public class ControlPanelView extends ConstraintLayout
 	 * its own player and controls, so this panel is not shown there.
 	 */
 	private boolean pageHidden;
+	/**
+	 * The colors of the theme, when the panel is dark over a video, null otherwise.
+	 */
+	@Nullable
+	private List<Runnable> themeColors;
 
 	public ControlPanelView(Context context, AttributeSet attrs) {
 		super(context, attrs, R.attr.appControlPanelStyle);
@@ -102,7 +115,7 @@ public class ControlPanelView extends ConstraintLayout
 		ta.recycle();
 
 		MainActivityDelegate a = getActivity();
-		a.addBroadcastListener(this, ACTIVITY_DESTROY | FRAGMENT_CHANGED);
+		a.addBroadcastListener(this, ACTIVITY_DESTROY | FRAGMENT_CHANGED | MODE_CHANGED);
 		a.getPrefs().addBroadcastListener(this);
 
 		ViewGroup g = findViewById(R.id.show_hide_bars);
@@ -186,7 +199,10 @@ public class ControlPanelView extends ConstraintLayout
 	}
 
 	private void seTextAppearance(TextView t, float size) {
+		// Keeps the color, it's different over a video
+		ColorStateList color = t.getTextColors();
 		t.setTextAppearance(textAppearance);
+		t.setTextColor(color);
 		t.setTextSize(COMPLEX_UNIT_PX, size);
 	}
 
@@ -457,7 +473,74 @@ public class ControlPanelView extends ConstraintLayout
 			a.getPrefs().removeBroadcastListener(this);
 		} else if (e == FRAGMENT_CHANGED) {
 			setPageHidden(a, isHiddenBy(a.getActiveFragment()));
+		} else if (e == MODE_CHANGED) {
+			setDark(a.isDarkPanelsRequired());
 		}
+	}
+
+	/**
+	 * Over a video, the panel is dark in the light mode too.
+	 */
+	private void setDark(boolean dark) {
+		if (dark == (themeColors != null)) return;
+
+		if (dark) {
+			themeColors = new ArrayList<>();
+			Drawable bg = getBackground();
+			themeColors.add(() -> setBackground(bg));
+			// Opaque: the light background of the window is behind it, not the video
+			setBackground(new ColorDrawable(ColorUtils.setAlphaComponent(
+					ContextCompat.getColor(getContext(), R.color.dc_video_panel), 255)));
+			setDarkColors(this);
+		} else {
+			for (Runnable r : themeColors) r.run();
+			themeColors = null;
+		}
+
+		if (playbackTimer != null) setTimerColors();
+	}
+
+	private void setDarkColors(ViewGroup g) {
+		ColorStateList text = getVideoColor(R.color.dc_video_text);
+
+		for (int i = 0, n = g.getChildCount(); i < n; i++) {
+			View v = g.getChildAt(i);
+
+			if (v instanceof ViewGroup vg) {
+				setDarkColors(vg);
+			} else if (v instanceof SeekBar s) {
+				ColorStateList thumb = s.getThumbTintList();
+				ColorStateList progress = s.getProgressTintList();
+				ColorStateList secondary = s.getSecondaryProgressTintList();
+				themeColors.add(() -> {
+					s.setThumbTintList(thumb);
+					s.setProgressTintList(progress);
+					s.setSecondaryProgressTintList(secondary);
+				});
+				s.setThumbTintList(text);
+				s.setProgressTintList(getVideoColor(R.color.dc_video_accent));
+				s.setSecondaryProgressTintList(getVideoColor(R.color.dc_video_line));
+			} else if (v instanceof ImageView iv) {
+				ColorStateList tint = iv.getImageTintList();
+				themeColors.add(() -> iv.setImageTintList(tint));
+				iv.setImageTintList(text);
+			} else if (v instanceof TextView t) {
+				ColorStateList color = t.getTextColors();
+				themeColors.add(() -> t.setTextColor(color));
+				t.setTextColor(text);
+			}
+		}
+	}
+
+	private ColorStateList getVideoColor(@ColorRes int color) {
+		return ColorStateList.valueOf(ContextCompat.getColor(getContext(), color));
+	}
+
+	private void setTimerColors() {
+		boolean dark = themeColors != null;
+		playbackTimer.setTextAppearance(textAppearance);
+		if (dark) playbackTimer.setTextColor(getVideoColor(R.color.dc_video_text));
+		playbackTimer.setBackgroundTintList(dark ? getVideoColor(R.color.dc_video_panel) : null);
 	}
 
 	/**
@@ -593,7 +676,7 @@ public class ControlPanelView extends ConstraintLayout
 				playbackTimer = new MaterialTextView(ctx);
 				((ViewGroup) getParent()).addView(playbackTimer);
 				playbackTimer.setBackgroundResource(R.drawable.playback_timer_bg);
-				playbackTimer.setTextAppearance(textAppearance);
+				setTimerColors();
 				ViewGroup.LayoutParams lp = playbackTimer.getLayoutParams();
 
 				if (lp instanceof LayoutParams clp) {

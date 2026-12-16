@@ -25,6 +25,7 @@ import android.view.MotionEvent;
 import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.appcompat.app.AppCompatDelegate;
 
 import com.google.android.play.core.splitcompat.SplitCompat;
 
@@ -76,13 +77,26 @@ public class MainActivity extends SplitCompatActivityBase
 	@Override
 	public void onConfigurationChanged(@NonNull Configuration newConfig) {
 		super.onConfigurationChanged(newConfig);
-		getActivityDelegate().onSuccess(d -> d.updateNightMode(newConfig.uiMode));
+		getActivityDelegate().onSuccess(d -> d.updateNightMode(getSystemUiMode()));
 	}
 
+	/**
+	 * The uiMode of the phone. The one of this activity is fixed, see {@link #attachBaseContext}.
+	 */
+	private static int getSystemUiMode() {
+		return FermataApplication.get().getResources().getConfiguration().uiMode;
+	}
+
+	/**
+	 * The activity keeps its light or dark mode, until it's created again. That may be postponed (see
+	 * {@link MainActivityDelegate#updateNightMode(int)}), and the views created meanwhile must not get
+	 * the colors of the new mode.
+	 */
 	@Override
 	protected void attachBaseContext(Context base) {
-		getDelegate().setLocalNightMode(
-				NightMode.getAppCompatMode(MainActivityPrefs.get().getThemePref(isCarTheme())));
+		int theme = MainActivityPrefs.get().getThemePref(isCarTheme());
+		getDelegate().setLocalNightMode(NightMode.isNight(theme, getSystemUiMode()) ?
+				AppCompatDelegate.MODE_NIGHT_YES : AppCompatDelegate.MODE_NIGHT_NO);
 		super.attachBaseContext(MainActivityDelegate.attachBaseContext(base));
 	}
 

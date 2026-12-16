@@ -15,7 +15,7 @@ import me.aap.utils.log.Log;
  * <p>
  * The views are created with a {@link MutableContextWrapper}, so they can be moved to the UI of
  * another car app: the context is switched to the new UI, so the views find its activity
- * delegate.
+ * delegate. The page of the phone UI is moved the same way, when that UI is created again.
  *
  * @see CarSessions
  */

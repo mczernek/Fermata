@@ -16,6 +16,7 @@ import android.graphics.Color;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.text.TextWatcher;
 import android.view.Display;
 import android.view.Gravity;
@@ -65,6 +66,8 @@ import me.aap.utils.ui.UiUtils;
  */
 final class CarDisplayHost extends ContextThemeWrapper
 		implements FermataActivity, MainActivityListener {
+	// How long the requested screen may take to be shown, after the UI has been resumed, ms
+	private static final long RESUME_TIMEOUT = 500;
 	private static FermataMediaServiceConnection service;
 	private final FragmentController fragments;
 	private final Dialog window;
@@ -77,9 +80,9 @@ final class CarDisplayHost extends ContextThemeWrapper
 	@IdRes
 	private int initialFragmentId;
 	private boolean destroyed;
-	private boolean recreatePending;
 	@Nullable
 	private View suspendedView;
+	private long resumeTime;
 	@Nullable
 	private CarInsets carInsets;
 	private CarInsets.Insets insets = CarInsets.Insets.NONE;
@@ -92,7 +95,7 @@ final class CarDisplayHost extends ContextThemeWrapper
 	CarDisplayHost(Display display, @Nullable String initialAddon, @IdRes int fragmentId,
 								 int uiMode) {
 		super(MainActivityDelegate.attachCarBaseContext(
-				FermataApplication.get().createDisplayContext(display), uiMode), 0);
+				FermataApplication.get().createDisplayContext(display), uiMode, true), 0);
 		MainActivityDelegate.setTheme(this, true);
 		fragments = FragmentController.createController(new Host(this));
 		fragments.attachHost(null);
@@ -289,10 +292,9 @@ final class CarDisplayHost extends ContextThemeWrapper
 		if (v == null) return;
 		Log.i("Full screen app resumed");
 		suspendedView = null;
+		resumeTime = SystemClock.uptimeMillis();
 		if (v.getParent() instanceof ViewGroup g) g.removeView(v);
 		shown();
-		// After the requested screen has been shown
-		if (recreatePending) FermataApplication.get().getHandler().postDelayed(this::recreate, 500);
 	}
 
 	private View createSuspendedView() {
@@ -400,14 +402,30 @@ final class CarDisplayHost extends ContextThemeWrapper
 	}
 
 	/**
-	 * The light or dark mode has been changed. A suspended UI is created again, when it's resumed:
-	 * now it would take the web page from the car app, where it is shown.
+	 * The light or dark mode has been changed.
 	 */
 	@Override
 	public void recreate() {
-		if (destroyed) return;
-		recreatePending = suspendedView != null;
-		if (!recreatePending) CarDisplay.get().recreateHost(this);
+		if (!destroyed) CarDisplay.get().recreateHost(this);
+	}
+
+	/**
+	 * Also for a moment after it has been resumed, until the requested screen is shown.
+	 */
+	@Override
+	public boolean isSuspended() {
+		return (suspendedView != null) || ((SystemClock.uptimeMillis() - resumeTime) < RESUME_TIMEOUT);
+	}
+
+	int[] getKeptFragments() {
+		var d = delegate.peek();
+		return (d != null) ? d.getKeptFragments() : new int[0];
+	}
+
+	void restoreKeptFragments(int[] ids) {
+		delegate.onSuccess(d -> {
+			if (!destroyed) d.restoreKeptFragments(ids);
+		});
 	}
 
 	void updateNightMode(int uiMode) {

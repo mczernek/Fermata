@@ -112,7 +112,7 @@ public class MainCarActivity extends CarActivity implements FermataActivity {
 		int uiMode = base.getResources().getConfiguration().uiMode;
 		night = NightMode.isNight(MainActivityPrefs.get().getThemePref(true), uiMode);
 		hostContext = base;
-		super.attachBaseContext(MainActivityDelegate.attachCarBaseContext(base, uiMode));
+		super.attachBaseContext(MainActivityDelegate.attachCarBaseContext(base, uiMode, false));
 	}
 
 	/**
@@ -133,8 +133,9 @@ public class MainCarActivity extends CarActivity implements FermataActivity {
 	public void onCreate(Bundle savedInstanceState) {
 		MainActivityDelegate.setTheme(this, true);
 		// Created again in the other mode: the same screen with new fragments
-		int fragmentId = getRecreatedFragmentId(savedInstanceState);
-		Bundle state = (fragmentId == ID_NULL) ? savedInstanceState : null;
+		boolean recreated = isRecreatedInOtherMode(savedInstanceState);
+		int fragmentId = recreated ? getRecreatedFragmentId(savedInstanceState) : ID_NULL;
+		Bundle state = recreated ? null : savedInstanceState;
 		super.onCreate(state);
 		initCarActivity(this);
 		// Android Auto creates the activity again, when the light or dark mode is changed
@@ -160,14 +161,23 @@ public class MainCarActivity extends CarActivity implements FermataActivity {
 	}
 
 	/**
-	 * The active fragment of the previous instance of this activity, if it has been destroyed, because
-	 * the light or dark mode has been changed.
+	 * Whether the previous instance of this activity has been destroyed, because the light or dark
+	 * mode has been changed.
+	 */
+	private boolean isRecreatedInOtherMode(@Nullable Bundle state) {
+		return (state != null) && state.containsKey(STATE_NIGHT) &&
+				(state.getBoolean(STATE_NIGHT) != night);
+	}
+
+	/**
+	 * The active fragment of the previous instance of this activity, or ID_NULL for the default one, if
+	 * it can't be shown again. Android Auto decides when the activity is created again, so unlike in
+	 * {@link MainActivityDelegate#updateNightMode(int)}, it can't wait until a form is closed.
 	 */
 	@IdRes
-	private int getRecreatedFragmentId(@Nullable Bundle state) {
-		if ((state == null) || !state.containsKey(STATE_NIGHT)) return ID_NULL;
-		return (state.getBoolean(STATE_NIGHT) == night) ? ID_NULL :
-				state.getInt(STATE_FRAGMENT, ID_NULL);
+	private static int getRecreatedFragmentId(Bundle state) {
+		int id = state.getInt(STATE_FRAGMENT, ID_NULL);
+		return NightMode.isRestorable(id) ? id : ID_NULL;
 	}
 
 	static void initCarActivity(CarActivity a) {

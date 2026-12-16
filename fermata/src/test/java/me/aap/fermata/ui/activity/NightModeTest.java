@@ -53,4 +53,13 @@ public class NightModeTest {
 		assertEquals(UI_MODE_TYPE_CAR | UI_MODE_NIGHT_NO,
 				NightMode.setNight(UI_MODE_TYPE_CAR | UI_MODE_NIGHT_YES, false));
 	}
+
+	@Test
+	public void testScreensFilledByCallerAreNotRestorable() {
+		assertFalse(NightMode.isRestorable(me.aap.utils.R.id.generic_dialog_fragment));
+		assertFalse(NightMode.isRestorable(me.aap.utils.R.id.generic_fragment));
+		assertFalse(NightMode.isRestorable(me.aap.utils.R.id.file_picker));
+		assertTrue(NightMode.isRestorable(me.aap.fermata.R.id.car_home_fragment));
+		assertTrue(NightMode.isRestorable(me.aap.fermata.R.id.settings_fragment));
+	}
 }

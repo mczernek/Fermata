@@ -5,6 +5,7 @@ import static android.content.res.Configuration.UI_MODE_NIGHT_NO;
 import static android.content.res.Configuration.UI_MODE_NIGHT_UNDEFINED;
 import static android.content.res.Configuration.UI_MODE_NIGHT_YES;
 
+import androidx.annotation.IdRes;
 import androidx.appcompat.app.AppCompatDelegate;
 
 /**
@@ -42,6 +43,17 @@ public final class NightMode {
 	 */
 	public static int setNight(int uiMode, boolean night) {
 		return (uiMode & ~UI_MODE_NIGHT_MASK) | (night ? UI_MODE_NIGHT_YES : UI_MODE_NIGHT_NO);
+	}
+
+	/**
+	 * Whether the screen can be shown again by its id, when the UI is created again in the other mode.
+	 * The dialogs and the file picker get their content and callbacks from the code, that opened them,
+	 * so they would be empty.
+	 */
+	public static boolean isRestorable(@IdRes int fragmentId) {
+		return (fragmentId != me.aap.utils.R.id.generic_dialog_fragment) &&
+				(fragmentId != me.aap.utils.R.id.generic_fragment) &&
+				(fragmentId != me.aap.utils.R.id.file_picker);
 	}
 
 	/**

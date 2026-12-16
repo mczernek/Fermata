@@ -15,6 +15,7 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.WebView;
+import android.util.SparseArray;
 import android.view.Gravity;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
@@ -33,6 +34,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Map;
 
 import me.aap.fermata.BuildConfig;
+import me.aap.fermata.FermataApplication;
 import me.aap.fermata.addon.AddonManager;
 import me.aap.fermata.addon.web.yt.YoutubeFragment;
 import me.aap.fermata.ui.activity.CarSessions;
@@ -58,6 +60,10 @@ import me.aap.utils.ui.view.ToolBarView;
 @SuppressWarnings("unused")
 public class WebBrowserFragment extends MainActivityFragment
 		implements OverlayMenu.SelectionHandler, MainActivityListener {
+	// The pages of the phone UI, that is being created again, by the fragment id
+	private static final SparseArray<WebSession> retained = new SparseArray<>();
+	// How long the new UI may take to show a retained page, ms
+	private static final long RETAIN_TIMEOUT = 60000;
 	private boolean fullScreenOnResume;
 	@Nullable
 	private FrameLayout holder;
@@ -80,7 +86,9 @@ public class WebBrowserFragment extends MainActivityFragment
 
 	/**
 	 * The fragment view only holds the web page ({@link #createContentView}). In the car the page
-	 * is shared by all the car apps ({@link CarSessions}) and moved to the app, where it's shown.
+	 * is shared by all the car apps ({@link CarSessions}) and moved to the app, where it's shown. On
+	 * the phone it's moved to the new fragment, when the UI is created again, e.g. in the other mode
+	 * (light or dark).
 	 */
 	@Nullable
 	@Override
@@ -103,6 +111,13 @@ public class WebBrowserFragment extends MainActivityFragment
 		if (shared && (CarSessions.get(id) instanceof WebSession s)) {
 			Log.i("Reusing the web session of ", addon);
 			session = s;
+			claimSession();
+			return;
+		}
+
+		if (!shared && (retained.get(id) != null)) {
+			session = retained.get(id);
+			retained.remove(id);
 			claimSession();
 			return;
 		}
@@ -153,8 +168,25 @@ public class WebBrowserFragment extends MainActivityFragment
 		return (s != null) && (s.owner == this);
 	}
 
+	@Override
+	public boolean isKeptOnRecreate() {
+		return isSessionOwner();
+	}
+
 	/**
-	 * Moves the shared web page to this fragment, keeping the page and the full screen state.
+	 * Keeps the page for the new UI. If it isn't shown there, the page is destroyed.
+	 */
+	private static void retain(int id, WebSession s) {
+		retained.put(id, s);
+		FermataApplication.get().getHandler().postDelayed(() -> {
+			if (retained.get(id) != s) return;
+			retained.remove(id);
+			s.destroy();
+		}, RETAIN_TIMEOUT);
+	}
+
+	/**
+	 * Moves the web page to this fragment, keeping the page and the full screen state.
 	 */
 	private void claimSession() {
 		WebSession s = session;
@@ -183,12 +215,13 @@ public class WebBrowserFragment extends MainActivityFragment
 		if (elsewhere != null) h.removeView(elsewhere);
 		s.context.setBaseContext(requireContext());
 		s.owner = this;
-		CarSessions.setLast(getFragmentId());
+		if (!isHidden() && (CarSessions.get(getFragmentId()) == s)) CarSessions.setLast(getFragmentId());
 		h.addView(s.content);
 		s.web.hostChanged(pa, a);
 		registerListeners(a);
 		s.web.onResume();
-		if (fullScreen) chrome.setFullScreen(a, true);
+		// A hidden page gets the full screen, when it's shown, see syncFullScreen()
+		if (fullScreen && !isHidden()) chrome.setFullScreen(a, true);
 		a.fireBroadcastEvent(FRAGMENT_CONTENT_CHANGED);
 	}
 
@@ -270,8 +303,11 @@ public class WebBrowserFragment extends MainActivityFragment
 			MainActivityDelegate a = getDelegate();
 			if (a != null) unregisterListeners(a);
 			s.owner = null;
-			// Not shared (the phone): the page is gone with the fragment
-			if (CarSessions.get(getFragmentId()) != s) s.release();
+			// Not shared (the phone): the page is gone with the fragment, unless the UI is created again
+			if (CarSessions.get(getFragmentId()) != s) {
+				if ((a != null) && a.isRecreating()) retain(getFragmentId(), s);
+				else s.release();
+			}
 		}
 
 		super.onDestroyView();

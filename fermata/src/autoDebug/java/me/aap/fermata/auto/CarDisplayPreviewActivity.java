@@ -34,7 +34,7 @@ import androidx.appcompat.app.AppCompatActivity;
  * activity again with -f 0x20000000 (single top) and the new extras.
  * <p>
  * The light or dark mode of Android Auto is emulated with --ez dark false|true, it is changed the
- * same way.
+ * same way. --ez suspend true covers the UI, as if a split screen app was opened, tap continues.
  */
 public class CarDisplayPreviewActivity extends AppCompatActivity
 		implements SurfaceHolder.Callback, CarDisplay.InputHost {
@@ -141,6 +141,7 @@ public class CarDisplayPreviewActivity extends AppCompatActivity
 		super.onNewIntent(intent);
 		setIntent(intent);
 		updateDarkMode();
+		if (intent.getBooleanExtra("suspend", false)) CarDisplay.get().suspend();
 		CarDisplay.get().setVisibleArea(getVisibleArea());
 		panel.invalidate();
 	}

@@ -61,6 +61,14 @@ public interface FermataActivity extends AppActivity {
 		return false;
 	}
 
+	/**
+	 * The UI is covered by a hint, because another car app is shown. It must not be created again
+	 * now: it would take the web page from that app.
+	 */
+	default boolean isSuspended() {
+		return false;
+	}
+
 	default boolean setTextInput(String text) {
 		return false;
 	}

@@ -34,7 +34,9 @@ color, i.e. dark in the light mode.
 The same in both modes:
 
 - `dc_on_tile`: icons and text on the colored tiles.
-- `dc_video_*`: what is shown over a video (the Exit full screen pill) is always dark.
+- `dc_video_*`: what is shown over a full screen video is always dark: the Exit full screen pill and,
+  over our own video, the control panel and the floating nav panel. Next to the list (split view) the
+  two panels have the colors of the mode. Menus and dialogs always have them.
 - `dc_logo_box`: the box of a channel logo, many logos are white.
 
 `dc_tv_accent` is the TV color of thin lines and icons on the background, darker in the light mode.
@@ -86,14 +88,24 @@ and the dark or light scheme of the web pages (`prefers-color-scheme`) follow it
 dark.
 
 When the mode changes, the UI is created again on the same screen
-(`MainActivityDelegate.updateNightMode`). Not during a full screen video or while the keyboard is
-shown: then it's done afterwards. In the full screen car apps the change is reported by
-`Session.onCarConfigurationChanged`, and `CarDisplay` replaces the UI on the same display; the web
-pages are moved, not loaded again, and the YouTube video goes on. A split screen app is created again
-by Android Auto.
+(`MainActivityDelegate.updateNightMode`). It's postponed until it doesn't interrupt anything
+(`isNightModePostponed`, checked every 2 s): while a video is shown in full screen or our own one next
+to the list, while the keyboard, a menu or a dialog is open, on the screens that can't be restored by
+their id (`NightMode.isRestorable`: forms like Add playlist, the file picker, About), and while a car
+app is covered by the "Open in another car app" hint. Until then the whole UI keeps the old mode: its
+context has a fixed `uiMode`, so never mix it with the colors of the new one.
+
+The web pages are moved to the new UI, not loaded again, on the phone and in the car, also when
+another screen is shown (`MainActivityFragment.isKeptOnRecreate`): a filled web form stays, a playing
+YouTube video goes on and a paused one stays paused.
+
+In the full screen car apps the change is reported by `Session.onCarConfigurationChanged`, and
+`CarDisplay` replaces the UI on the same display. A split screen app is created again by Android Auto.
+That can't be postponed: an open form is lost there and the default screen is shown.
 
 To check both modes without a car: `CarDisplayPreviewActivity` with `--ez dark true|false`, also
 while it's running (`-f 0x20000000`), and `adb shell cmd uimode night yes|no` for the phone.
+`--ez suspend true` covers the running car app with the hint.
 
 ## Home (`CarHomeFragment`)
 
