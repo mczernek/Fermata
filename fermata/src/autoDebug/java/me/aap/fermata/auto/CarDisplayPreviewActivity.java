@@ -1,7 +1,10 @@
 package me.aap.fermata.auto;
 
 import android.annotation.SuppressLint;
+import android.content.Intent;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Paint;
 import android.graphics.Rect;
 import android.os.Bundle;
 import android.view.GestureDetector;
@@ -9,6 +12,7 @@ import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.SurfaceHolder;
 import android.view.SurfaceView;
+import android.view.View;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
@@ -24,6 +28,10 @@ import androidx.appcompat.app.AppCompatActivity;
  * <p>
  * adb shell am start -n <package>/me.aap.fermata.auto.CarDisplayPreviewActivity \
  * --ei w 1920 --ei h 720 --ei dpi 200 [--es addon me.aap.fermata.addon.web.yt.YoutubeAddon]
+ * <p>
+ * The navigation panel of Android Auto, covering an edge of the surface, is emulated with the
+ * extras left, top, right and bottom (the size in the surface pixels). To move it, start the
+ * activity again with -f 0x20000000 (single top) and the new extras.
  */
 public class CarDisplayPreviewActivity extends AppCompatActivity
 		implements SurfaceHolder.Callback, CarDisplay.InputHost {
@@ -31,6 +39,7 @@ public class CarDisplayPreviewActivity extends AppCompatActivity
 	private int height;
 	private int dpi;
 	private SurfaceView view;
+	private View panel;
 
 	@SuppressLint("ClickableViewAccessibility")
 	@Override
@@ -54,6 +63,19 @@ public class CarDisplayPreviewActivity extends AppCompatActivity
 		view.getHolder().setFixedSize(width, height);
 		view.getHolder().addCallback(this);
 		frame.addView(view, new FrameLayout.LayoutParams(0, 0, Gravity.CENTER));
+		panel = new View(this) {
+			private final Paint paint = new Paint();
+
+			@Override
+			protected void onDraw(@NonNull Canvas c) {
+				var a = getVisibleArea();
+				paint.setColor(0xB0FF00FF);
+				c.scale(getWidth() / (float) width, getHeight() / (float) height);
+				c.clipOutRect(a);
+				c.drawRect(0, 0, width, height, paint);
+			}
+		};
+		frame.addView(panel, new FrameLayout.LayoutParams(0, 0, Gravity.CENTER));
 		frame.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
 			// Keep the car screen aspect ratio
 			float scale = Math.min((r - l) / (float) width, (b - t) / (float) height);
@@ -63,7 +85,10 @@ public class CarDisplayPreviewActivity extends AppCompatActivity
 			if ((lp.width != w) || (lp.height != h)) {
 				lp.width = w;
 				lp.height = h;
-				view.post(() -> view.setLayoutParams(lp));
+				view.post(() -> {
+					view.setLayoutParams(lp);
+					panel.setLayoutParams(new FrameLayout.LayoutParams(w, h, Gravity.CENTER));
+				});
 			}
 		});
 		root.addView(frame, new LinearLayout.LayoutParams(-1, 0, 1));
@@ -96,6 +121,20 @@ public class CarDisplayPreviewActivity extends AppCompatActivity
 		view.setOnTouchListener((v, e) -> gd.onTouchEvent(e));
 	}
 
+	private Rect getVisibleArea() {
+		var i = getIntent();
+		return new Rect(i.getIntExtra("left", 0), i.getIntExtra("top", 0),
+				width - i.getIntExtra("right", 0), height - i.getIntExtra("bottom", 0));
+	}
+
+	@Override
+	protected void onNewIntent(Intent intent) {
+		super.onNewIntent(intent);
+		setIntent(intent);
+		CarDisplay.get().setVisibleArea(getVisibleArea());
+		panel.invalidate();
+	}
+
 	private float x(float x) {
 		return x * width / view.getWidth();
 	}
@@ -126,7 +165,7 @@ public class CarDisplayPreviewActivity extends AppCompatActivity
 	@Override
 	public void surfaceChanged(@NonNull SurfaceHolder holder, int format, int w, int h) {
 		CarDisplay.get().setSurface(holder.getSurface(), width, height, dpi);
-		CarDisplay.get().setContentArea(new Rect(0, 0, width, height));
+		CarDisplay.get().setVisibleArea(getVisibleArea());
 	}
 
 	@Override

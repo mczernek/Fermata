@@ -102,6 +102,26 @@ About and Exit are in the Menu; Settings is both in the header and in the Menu.
   top end position is to the left of Android Auto's round Menu button, the headers also leave
   that corner free (`FermataActivity.getTopEndInsetDp`).
 
+## Android Auto's navigation panel (safe area)
+
+In the full screen car apps the surface covers the whole screen, also under Android Auto's own
+navigation panel (since Android Auto 18), that may be on any edge, and under the side panel of the
+split screen. `CarInsets` gets the covered edges from the visible area reported by Android Auto,
+`CarDisplayHost` applies them to the whole UI:
+
+- **Everything but a full screen video** (tiles, lists, pages, the floating nav panel, the control
+  panel, menus) is inside the safe area, nothing is under the panel. The area under the panel has the
+  background color of the theme.
+- **Full screen video** (our own player and the sites) is never under the panel, but it's centered on
+  the whole screen, not on the safe area: the opposite edge gets the same inset, on black. A panel on
+  the side doesn't make a 16:9 video smaller on a wide screen. Next to a split screen pane (more than
+  a quarter of the screen) the video is centered in the remaining part.
+- Android Auto's round Menu button is not a part of the panel: it fades out, so the content stays
+  below it and doesn't move when it appears (only the top end corner of the headers is left free).
+
+Never assume a side of the panel. To check a screen without a car, emulate the panel with the
+`left`, `top`, `right` and `bottom` extras of `CarDisplayPreviewActivity` (debug build).
+
 ## Car sessions
 
 One session per service in the car (`CarSessions`, `WebSession`): all the car apps (DashCinema,

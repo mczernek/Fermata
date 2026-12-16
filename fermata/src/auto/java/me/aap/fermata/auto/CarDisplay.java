@@ -39,9 +39,8 @@ public final class CarDisplay {
 	 * How often the video is seeked, while it's dragged.
 	 */
 	private static final long SEEK_INTERVAL = 250;
-	private static final float SPLIT_THRESHOLD = 0.85f;
 	private static CarDisplay instance;
-	private final Rect insets = new Rect();
+	private CarInsets insets = new CarInsets();
 	@Nullable
 	private VirtualDisplay vd;
 	@Nullable
@@ -140,6 +139,7 @@ public final class CarDisplay {
 		this.surface = surface;
 		this.width = width;
 		this.height = height;
+		insets.setSurface(width, height, dpi / 160f);
 
 		if (vd == null) {
 			var dm = FermataApplication.get().getSystemService(DisplayManager.class);
@@ -160,7 +160,7 @@ public final class CarDisplay {
 			host = new CarDisplayHost(vd.getDisplay(), initialAddon);
 			host.setWindowSize(width, height);
 			host.getWindow().getDecorView().post(() -> {
-				if (host != null) host.setContentInsets(insets);
+				if (host != null) host.setInsets(insets);
 			});
 			if (showLast) {
 				showLast = false;
@@ -178,16 +178,16 @@ public final class CarDisplay {
 	/**
 	 * The area of the surface, that is not covered by the car UI.
 	 * <p>
-	 * The action strips are small and shown over the content. Only the side panel of the split
-	 * screen, e.g. the media card, covers a significant part of the screen and the content is
-	 * moved out of it.
+	 * The surface is also under the navigation panel of Android Auto and the side panel of the split
+	 * screen, e.g. the media card. The content is moved out of them, see {@link CarInsets}.
 	 */
-	public void setContentArea(Rect area) {
-		if ((width == 0) || (height == 0)) return;
-		boolean split = area.width() < width * SPLIT_THRESHOLD;
-		if (split) insets.set(Math.max(0, area.left), 0, Math.max(0, width - area.right), 0);
-		else insets.setEmpty();
-		if (host != null) host.setContentInsets(insets);
+	public void setVisibleArea(Rect area) {
+		insets.setVisibleArea(area.left, area.top, area.right, area.bottom);
+		if (host != null) host.setInsets(insets);
+	}
+
+	private CarInsets.Insets getInsets() {
+		return (host != null) ? host.getInsets() : CarInsets.Insets.NONE;
 	}
 
 	@Nullable
@@ -223,6 +223,8 @@ public final class CarDisplay {
 		if ((host != null) || (vd == null)) return;
 		vd.release();
 		vd = null;
+		// The next car may have another screen layout
+		insets = new CarInsets();
 	}
 
 	public void menu() {
@@ -259,7 +261,8 @@ public final class CarDisplay {
 			MediaEngine eng = getSiteVideoEngine();
 
 			if (eng != null) {
-				seek = new VideoSeek(eng, width - insets.left - insets.right);
+				var in = getInsets();
+				seek = new VideoSeek(eng, width - in.left() - in.right());
 				seek.scroll(distanceX);
 				scrollUp = FermataApplication.get().getHandler().schedule(this::finishScroll, SCROLL_UP_DELAY);
 				return;
@@ -267,8 +270,9 @@ public final class CarDisplay {
 		}
 
 		if (scrollDownTime == 0) {
-			scrollX = insets.left + (width - insets.left - insets.right) / 2f;
-			scrollY = insets.top + (height - insets.top - insets.bottom) / 2f;
+			var in = getInsets();
+			scrollX = in.left() + (width - in.left() - in.right()) / 2f;
+			scrollY = in.top() + (height - in.top() - in.bottom()) / 2f;
 			if (!dispatch(time, time, ACTION_DOWN, scrollX, scrollY)) return;
 			scrollDownTime = time;
 		}
