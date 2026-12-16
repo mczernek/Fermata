@@ -138,9 +138,9 @@ public class YoutubeWebView extends FermataWebView {
 			} else if (!a.isRecreating()) {
 				// The page is shared by the car apps (see WebSession). Android Auto destroys the activity also
 				// to create it again in the other mode (light or dark), then the page is claimed right away.
+				long time = movedTime;
 				FermataApplication.get().getHandler().postDelayed(() -> {
-					MainActivityDelegate d = MainActivityDelegate.getActivityDelegate(getContext()).peek();
-					if ((d == null) || (d == a)) js.pageRemoved();
+					if (time == movedTime) js.pageRemoved();
 				}, CLAIM_TIMEOUT);
 			}
 		}
