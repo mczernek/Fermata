@@ -16,6 +16,7 @@ import android.graphics.Color;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.text.TextWatcher;
 import android.view.Display;
 import android.view.Gravity;
@@ -65,6 +66,8 @@ import me.aap.utils.ui.UiUtils;
  */
 final class CarDisplayHost extends ContextThemeWrapper
 		implements FermataActivity, MainActivityListener {
+	// How long the requested screen may take to be shown, after the UI has been resumed, ms
+	private static final long RESUME_TIMEOUT = 500;
 	private static FermataMediaServiceConnection service;
 	private final FragmentController fragments;
 	private final Dialog window;
@@ -79,16 +82,20 @@ final class CarDisplayHost extends ContextThemeWrapper
 	private boolean destroyed;
 	@Nullable
 	private View suspendedView;
+	private long resumeTime;
 	@Nullable
 	private CarInsets carInsets;
 	private CarInsets.Insets insets = CarInsets.Insets.NONE;
 
 	/**
 	 * @param initialAddon the class name of the addon to show on start, or null
+	 * @param fragmentId   the fragment to show on start instead of the addon, or ID_NULL
+	 * @param uiMode       the uiMode of the car, i.e. light or dark
 	 */
-	CarDisplayHost(Display display, @Nullable String initialAddon) {
-		super(MainActivityDelegate.attachBaseContext(
-				FermataApplication.get().createDisplayContext(display)), 0);
+	CarDisplayHost(Display display, @Nullable String initialAddon, @IdRes int fragmentId,
+								 int uiMode) {
+		super(MainActivityDelegate.attachCarBaseContext(
+				FermataApplication.get().createDisplayContext(display), uiMode, true), 0);
 		MainActivityDelegate.setTheme(this, true);
 		fragments = FragmentController.createController(new Host(this));
 		fragments.attachHost(null);
@@ -115,7 +122,8 @@ final class CarDisplayHost extends ContextThemeWrapper
 
 		fragments.dispatchCreate();
 		// Completes immediately, if the service is connected and the addon is loaded
-		delegate = getFragmentId(initialAddon).then(id -> {
+		var fragment = (fragmentId == ID_NULL) ? getFragmentId(initialAddon) : completed(fragmentId);
+		delegate = fragment.then(id -> {
 			initialFragmentId = id;
 			return connect();
 		}).main().map(this::onCreate)
@@ -163,10 +171,14 @@ final class CarDisplayHost extends ContextThemeWrapper
 		return d;
 	}
 
-	void destroy() {
+	/**
+	 * @param recreating the UI is created again, so the connection to the service is kept
+	 */
+	void destroy(boolean recreating) {
 		if (destroyed) return;
 		destroyed = true;
 		delegate.onSuccess(d -> {
+			if (recreating) d.getMediaSessionCallback().onCarScreenLeft(this);
 			fragments.dispatchPause();
 			fragments.dispatchStop();
 			d.onActivityDestroy();
@@ -174,6 +186,7 @@ final class CarDisplayHost extends ContextThemeWrapper
 		});
 		delegate.cancel();
 		window.dismiss();
+		if (recreating) return;
 		FermataMediaServiceConnection s = service;
 		service = null;
 		if (s != null) s.disconnect();
@@ -279,6 +292,7 @@ final class CarDisplayHost extends ContextThemeWrapper
 		if (v == null) return;
 		Log.i("Full screen app resumed");
 		suspendedView = null;
+		resumeTime = SystemClock.uptimeMillis();
 		if (v.getParent() instanceof ViewGroup g) g.removeView(v);
 		shown();
 	}
@@ -387,8 +401,37 @@ final class CarDisplayHost extends ContextThemeWrapper
 		return window.findViewById(id);
 	}
 
+	/**
+	 * The light or dark mode has been changed.
+	 */
 	@Override
 	public void recreate() {
+		if (!destroyed) CarDisplay.get().recreateHost(this);
+	}
+
+	/**
+	 * Also for a moment after it has been resumed, until the requested screen is shown.
+	 */
+	@Override
+	public boolean isSuspended() {
+		return (suspendedView != null) || ((SystemClock.uptimeMillis() - resumeTime) < RESUME_TIMEOUT);
+	}
+
+	int[] getKeptFragments() {
+		var d = delegate.peek();
+		return (d != null) ? d.getKeptFragments() : new int[0];
+	}
+
+	void restoreKeptFragments(int[] ids) {
+		delegate.onSuccess(d -> {
+			if (!destroyed) d.restoreKeptFragments(ids);
+		});
+	}
+
+	void updateNightMode(int uiMode) {
+		delegate.onSuccess(d -> {
+			if (!destroyed) d.updateNightMode(uiMode);
+		});
 	}
 
 	@Override

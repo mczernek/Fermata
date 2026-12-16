@@ -50,6 +50,9 @@
     <string name="theme_light">Clair</string>
     <string name="theme_dark">Sombre</string>
     <string name="theme_system">Système</string>
+    <string name="theme_dashcinema">DashCinema (auto)</string>
+    <string name="theme_dashcinema_light">DashCinema (clair)</string>
+    <string name="theme_dashcinema_dark">DashCinema (sombre)</string>
     <string name="theme_black">Noir</string>
     <string name="theme_star_wars">Star Wars</string>
     <string name="theme_purple">Pourpre</string>

@@ -59,6 +59,15 @@ public abstract class MainActivityFragment extends ActivityFragment {
 	public void onHostShown() {
 	}
 
+	/**
+	 * Whether this fragment shows something, that is moved to the new UI, when the UI is created again
+	 * (e.g. in the light or dark mode), like a web page, that may be playing. Such a fragment is
+	 * created again even if it is hidden.
+	 */
+	public boolean isKeptOnRecreate() {
+		return false;
+	}
+
 	public void contributeToNavBarMenu(OverlayMenu.Builder builder) {
 	}
 

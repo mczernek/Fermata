@@ -142,7 +142,7 @@ public class TvFragment extends MediaLibFragment {
 				h.addView(chipsScroll, new LinearLayout.LayoutParams(0, WRAP_CONTENT, 1));
 			}
 			DcViews.addAction(h, DcViews.pillButton(ctx, me.aap.fermata.R.drawable.dc_plus,
-					me.aap.fermata.R.color.dc_tv, getString(R.string.tv_add_playlist), v -> addSource()));
+					me.aap.fermata.R.color.dc_tv_accent, getString(R.string.tv_add_playlist), v -> addSource()));
 		}
 
 		headerHolder.removeAllViews();

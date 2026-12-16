@@ -47,7 +47,7 @@ public final class ExitFullScreenButton extends LinearLayout {
 		super(a.getContext());
 		activity = a;
 		Context ctx = getContext();
-		int cream = ContextCompat.getColor(ctx, R.color.dc_cream);
+		int cream = ContextCompat.getColor(ctx, R.color.dc_video_text);
 		setId(R.id.exit_full_screen);
 		setOrientation(HORIZONTAL);
 		setGravity(Gravity.CENTER_VERTICAL);
@@ -56,8 +56,9 @@ public final class ExitFullScreenButton extends LinearLayout {
 		int padV = (int) toPx(ctx, 8);
 		setPaddingRelative((int) toPx(ctx, 12), padV, (int) toPx(ctx, 18), padV);
 		GradientDrawable bg = new GradientDrawable();
-		bg.setColor(0xEB0A1417); // DashCinema ground, slightly translucent, like the NavPanel
-		bg.setStroke((int) toPx(ctx, 1), ContextCompat.getColor(ctx, R.color.dc_line));
+		// Over a video: dark in the light mode too
+		bg.setColor(ContextCompat.getColor(ctx, R.color.dc_video_panel));
+		bg.setStroke((int) toPx(ctx, 1), ContextCompat.getColor(ctx, R.color.dc_video_line));
 		bg.setCornerRadius(toPx(ctx, 32));
 		setBackground(bg);
 		setForeground(ContextCompat.getDrawable(ctx,

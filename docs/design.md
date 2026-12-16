@@ -12,33 +12,53 @@ Rules for changes:
 
 ## Colors
 
-`fermata/src/main/res/values/dashcinema_colors.xml`. Night teal ground, cream text, orange for
-the active state (the colors of the app icon).
+Two modes with the same tokens: dark in `fermata/src/main/res/values/dashcinema_colors.xml` (night
+teal ground, cream text, the colors of the app icon) and light in
+`fermata/src/main/res/values-notnight/dashcinema_colors.xml` (warm paper ground, night teal text).
+Orange is the active state in both. The names come from the dark mode: `dc_cream` is the **text**
+color, i.e. dark in the light mode.
 
-| Token | Hex | Use |
-|---|---|---|
-| `dc_ground` | `#0A1417` | Background, dark icons/text on colored tiles (`dc_on_tile`) |
-| `dc_bar` | `#0F1D21` | Tool bar, nav bar |
-| `dc_surface` / `dc_surface_high` | `#15252B` / `#1A2C33` | Menus, tab row |
-| `dc_line` | `#24383F` | Outlines, list item borders |
-| `dc_cream` | `#F3EEE4` | Text, focus outline |
-| `dc_muted` | `#A9BCBF` | Section titles, hints, inactive controls |
-| `dc_orange` | `#F2A65A` | Active state: selected tab, seek bar, progress, ripple |
+| Token | Dark | Light | Use |
+|---|---|---|---|
+| `dc_ground` | `#0A1417` | `#F6F2E9` | Background |
+| `dc_bar` | `#0F1D21` | `#EFE9DC` | Tool bar, nav bar |
+| `dc_surface` | `#15252B` | `#E9E3D6` | Round buttons, pills, menus, tab row |
+| `dc_surface_high` | `#1A2C33` | `#DED7C8` | Raised surfaces |
+| `dc_card` | `#122127` | `#FFFFFF` | List and settings cards |
+| `dc_line` | `#24383F` | `#CFC8B8` | Outlines, list item borders |
+| `dc_cream` | `#F3EEE4` | `#0F1D21` | Text, focus outline |
+| `dc_muted` | `#A9BCBF` | `#4F6266` | Section titles, hints, inactive controls |
+| `dc_orange` | `#F2A65A` | `#C2660F` | Active state: selected tab, seek bar, progress, ripple |
+| `dc_panel` | `#EB0A1417` | `#F2FFFFFF` | The floating nav panel |
 
-Each service has its own color: solid for its tile, a dim variant for group rows.
+The same in both modes:
 
-| Service | Color | Dim |
-|---|---|---|
-| YouTube | `#FF5A4F` | |
-| Disney+ | `#6F8FFF` | |
-| CANAL+ online | `#B08CFF` | |
-| TVP VOD | `#FF7FB0` | |
-| player.pl | `#FFC94D` | |
-| Prime Video | `#00A8E1` | |
-| Web browser | `#4CB6F5` | `#0F2A3A` |
-| TV | `#2BC4A0` | `#10302B` |
-| My media | `#F2A65A` | `#2C2213` |
-| Other addons, Voice | `#C9E46A` | `#252B12` |
+- `dc_on_tile`: icons and text on the colored tiles.
+- `dc_video_*`: what is shown over a full screen video is always dark: the Exit full screen pill and,
+  over our own video, the control panel and the floating nav panel. Next to the list (split view) the
+  two panels have the colors of the mode. Menus and dialogs always have them.
+- `dc_logo_box`: the box of a channel logo, many logos are white.
+
+`dc_tv_accent` is the TV color of thin lines and icons on the background, darker in the light mode.
+
+A new color needs a value in both files, unless it's meant to be the same in both modes. Code must
+get the colors from the context of its UI, never from the application: the phone and the car may
+have different modes.
+
+Each service has its own color: solid for its tile (the same in both modes), a dim variant for group rows.
+
+| Service | Color | Dim (dark) | Dim (light) |
+|---|---|---|---|
+| YouTube | `#FF5A4F` | | |
+| Disney+ | `#6F8FFF` | | |
+| CANAL+ online | `#B08CFF` | | |
+| TVP VOD | `#FF7FB0` | | |
+| player.pl | `#FFC94D` | | |
+| Prime Video | `#00A8E1` | | |
+| Web browser | `#4CB6F5` | `#0F2A3A` | `#D3EAF9` |
+| TV | `#2BC4A0` | `#10302B` | `#CFEFE7` |
+| My media | `#F2A65A` | `#2C2213` | `#FBE5CB` |
+| Other addons, Voice | `#C9E46A` | `#252B12` | `#EAF3C9` |
 
 A new streaming addon needs a color here and a mapping in `ServiceArt.serviceColor()` (used by the
 home tiles and the media card).
@@ -54,7 +74,43 @@ home tiles and the media card).
 
 `AppTheme.DashCinema` in `res/values/theme_dashcinema.xml`, `THEME_DASHCINEMA` in
 `MainActivityPrefs`, the default for both the phone and the car. Other themes stay selectable in
-Settings.
+Settings. The phone and the car have separate settings:
+
+| Option | Mode |
+|---|---|
+| **DashCinema (auto)** (`THEME_DASHCINEMA`, default) | Follows the phone, in the car Android Auto (day/night) |
+| **DashCinema (light)**, **DashCinema (dark)** | Always light or dark |
+| Light, Day/Night | Light, follows the system |
+| All the others | Dark |
+
+`NightMode` decides it. The mode is the `uiMode` of the UI's context, so the `-notnight` resources
+and the dark or light scheme of the web pages (`prefers-color-scheme`) follow it. An unknown mode is
+dark.
+
+When the mode changes, the UI is created again on the same screen
+(`MainActivityDelegate.updateNightMode`). It's postponed until it doesn't interrupt anything
+(`isNightModePostponed`, checked every 2 s): while a video is shown in full screen or our own one next
+to the list, while the keyboard, a menu or a dialog is open, on the screens that can't be restored by
+their id (`NightMode.isRestorable`: forms like Add playlist, the file picker, About), and while a car
+app is covered by the "Open in another car app" hint. While the phone app is in the background, nothing
+is checked: the switch is made when the app is opened again (`FermataActivity.isInBackground`), because
+a stopped activity has already saved its state and would come back on Home. Until then the whole UI
+keeps the old mode: its context has a fixed `uiMode`, so never mix it with the colors of the new one.
+
+Android's own darkening (`android:forceDarkAllowed`) stays off: it would darken the light palette after
+a few switches. Check at least two switches in a row, in both directions.
+
+The web pages are moved to the new UI, not loaded again, on the phone and in the car, also when
+another screen is shown (`MainActivityFragment.isKeptOnRecreate`): a filled web form stays, a playing
+YouTube video goes on and a paused one stays paused.
+
+In the full screen car apps the change is reported by `Session.onCarConfigurationChanged`, and
+`CarDisplay` replaces the UI on the same display. A split screen app is created again by Android Auto.
+That can't be postponed: an open form is lost there and the default screen is shown.
+
+To check both modes without a car: `CarDisplayPreviewActivity` with `--ez dark true|false`, also
+while it's running (`-f 0x20000000`), and `adb shell cmd uimode night yes|no` for the phone.
+`--ez suspend true` covers the running car app with the hint.
 
 ## Home (`CarHomeFragment`)
 
@@ -96,7 +152,7 @@ About and Exit are in the Menu; Settings is both in the header and in the Menu.
   exits (press twice).
 - **My media** = Folders / Favorites / Playlists with a tab row on top (`MediaTabsView`); the
   selected tab is an orange pill, the "My media" nav item stays selected for all three.
-- Floating nav panel (Home/Back/Menu, `NavPanel`): dark translucent pill with a `dc_line` outline.
+- Floating nav panel (Home/Back/Menu, `NavPanel`): translucent `dc_panel` pill with a `dc_line` outline.
   In a top corner it is placed below the screen header (`R.id.dc_header`: Home, TV, Settings),
   so it never covers the title, back or the header buttons. In the full screen car apps the
   top end position is to the left of Android Auto's round Menu button, the headers also leave
@@ -154,7 +210,7 @@ the phone.
 Android Auto's media card (the big tile and the small widget under the app) and the notification
 show the artwork of the media session. It tells which service is playing, in the colors of its
 home tile: a square in the service color with its dark (`dc_on_tile`) icon in the middle (YouTube,
-Disney+, ..., the web browser). TV shows the channel logo on a `dc_surface_high` rounded box on
+Disney+, ..., the web browser). TV shows the channel logo on a `dc_logo_box` rounded box on
 the TV color (the TV icon if there is no logo). My media keeps the cover of the file, the My media
 art (orange, folder) without one.
 
@@ -179,8 +235,8 @@ section color. Anything tappable is at least 48dp and shows the cream focus outl
   shown. Long press on a chip: Edit / Delete (centered dialog). Back from a playlist goes Home.
 - Inside a group: the header shows the group name with a back button, no chips.
 - Channels are cards (`MediaItemView.setCardStyle`): `dc_card` background, 18dp corners, a 56dp
-  icon box (the logo on `dc_surface_high`, or the default icon on a color picked by the name),
-  ExtraBold title, `dc_tv_text` subtitle (hidden when empty), teal EPG progress. The playing
+  icon box (the logo on `dc_logo_box`, or the default icon on a color picked by the name),
+  ExtraBold title, `dc_tv_text` subtitle (hidden when empty), `dc_tv_accent` EPG progress. The playing
   channel has the `dc_tv_dim` background.
 - Car: the chips are next to the title, the channels are a grid of tiles (`setForcedGrid`), only
   the name and the progress. The visible height is divided into whole rows
@@ -206,8 +262,8 @@ ours: no control panel, no title, no navigation panel. The site's player has its
 (quality, captions, ...) and gets all the touches; Back or its own button leaves the full screen.
 The player's button is easy to miss, so the only overlay is an **Exit full screen** pill
 (`ExitFullScreenButton`) in the top start corner of the content area (12dp margin; the top end is
-Android Auto's Menu button in the car, the bottom is the player's seek bar): the NavPanel look
-(translucent `dc_ground`, `dc_line` outline), cream back arrow and ExtraBold 16sp label, 48dp tall.
+Android Auto's Menu button in the car, the bottom is the player's seek bar): the dark NavPanel
+look in both modes (`dc_video_panel`, `dc_video_line`), cream (`dc_video_text`) back arrow and ExtraBold 16sp label, 48dp tall.
 It appears when the full screen starts and on every touch or key (the touch that shows it still goes
 to the player), and fades out after 4 s. Tap does the same as Back: back to the page.
 The DashCinema control panel and the navigation panel are only for the media we play ourselves

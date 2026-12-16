@@ -51,6 +51,9 @@
     <string name="theme_light">Светла</string>
     <string name="theme_dark">Тъмна</string>
     <string name="theme_system">Системна</string>
+    <string name="theme_dashcinema">DashCinema (авто)</string>
+    <string name="theme_dashcinema_light">DashCinema (светла)</string>
+    <string name="theme_dashcinema_dark">DashCinema (тъмна)</string>
     <string name="theme_black">Черна</string>
     <string name="theme_star_wars">Междузвездни войни</string>
     <string name="theme_purple">Лилава</string>

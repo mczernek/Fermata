@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+        DashCinema light mode: warm paper ground, dark teal text, a darker orange. Only the tokens,
+        that differ from the dark mode, see values/dashcinema_colors.xml.
+    -->
+    <bool name="dc_light">true</bool>
+    <color name="dc_ground">#F6F2E9</color>
+    <color name="dc_bar">#EFE9DC</color>
+    <color name="dc_surface">#E9E3D6</color>
+    <color name="dc_surface_high">#DED7C8</color>
+    <color name="dc_line">#CFC8B8</color>
+    <color name="dc_cream">#0F1D21</color>
+    <color name="dc_muted">#4F6266</color>
+    <color name="dc_orange">#C2660F</color>
+    <color name="dc_orange_dim">#FBE5CB</color>
+    <color name="dc_orange_ripple">#40C2660F</color>
+    <color name="dc_chip_text">#2A3C41</color>
+    <color name="dc_card">#FFFFFF</color>
+    <color name="dc_scrim">#800A1417</color>
+    <color name="dc_panel">#F2FFFFFF</color>
+    <color name="dc_panel_move">#C2660F</color>
+
+    <color name="dc_web_dim">#D3EAF9</color>
+    <color name="dc_web_text">#3A5565</color>
+    <color name="dc_tv_accent">#0F7F66</color>
+    <color name="dc_tv_dim">#CFEFE7</color>
+    <color name="dc_tv_track">#BFDDD5</color>
+    <color name="dc_tv_text">#3F5B5C</color>
+    <color name="dc_media_dim">#FBE5CB</color>
+    <color name="dc_media_text">#6B5334</color>
+    <color name="dc_other_dim">#EAF3C9</color>
+</resources>

@@ -32,6 +32,9 @@ import androidx.appcompat.app.AppCompatActivity;
  * The navigation panel of Android Auto, covering an edge of the surface, is emulated with the
  * extras left, top, right and bottom (the size in the surface pixels). To move it, start the
  * activity again with -f 0x20000000 (single top) and the new extras.
+ * <p>
+ * The light or dark mode of Android Auto is emulated with --ez dark false|true, it is changed the
+ * same way. --ez suspend true covers the UI, as if a split screen app was opened, tap continues.
  */
 public class CarDisplayPreviewActivity extends AppCompatActivity
 		implements SurfaceHolder.Callback, CarDisplay.InputHost {
@@ -48,6 +51,7 @@ public class CarDisplayPreviewActivity extends AppCompatActivity
 		width = getIntent().getIntExtra("w", 1920);
 		height = getIntent().getIntExtra("h", 720);
 		dpi = getIntent().getIntExtra("dpi", 200);
+		updateDarkMode();
 		CarDisplay.get().attach(this, getIntent().getStringExtra("addon"), FullScreenCarService.class, false);
 
 		var root = new LinearLayout(this);
@@ -121,6 +125,11 @@ public class CarDisplayPreviewActivity extends AppCompatActivity
 		view.setOnTouchListener((v, e) -> gd.onTouchEvent(e));
 	}
 
+	private void updateDarkMode() {
+		if (getIntent().hasExtra("dark"))
+			CarDisplay.get().setDarkMode(getIntent().getBooleanExtra("dark", true));
+	}
+
 	private Rect getVisibleArea() {
 		var i = getIntent();
 		return new Rect(i.getIntExtra("left", 0), i.getIntExtra("top", 0),
@@ -131,6 +140,8 @@ public class CarDisplayPreviewActivity extends AppCompatActivity
 	protected void onNewIntent(Intent intent) {
 		super.onNewIntent(intent);
 		setIntent(intent);
+		updateDarkMode();
+		if (intent.getBooleanExtra("suspend", false)) CarDisplay.get().suspend();
 		CarDisplay.get().setVisibleArea(getVisibleArea());
 		panel.invalidate();
 	}

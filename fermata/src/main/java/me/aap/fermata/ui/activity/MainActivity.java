@@ -16,6 +16,7 @@ import static me.aap.utils.ui.UiUtils.showAlert;
 
 import android.content.Context;
 import android.content.Intent;
+import android.content.res.Configuration;
 import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Bundle;
@@ -24,6 +25,8 @@ import android.view.MotionEvent;
 import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.appcompat.app.AppCompatDelegate;
+import androidx.lifecycle.Lifecycle;
 
 import com.google.android.play.core.splitcompat.SplitCompat;
 
@@ -68,8 +71,33 @@ public class MainActivity extends SplitCompatActivityBase
 		}).onFailure(err -> showAlert(getContext(), String.valueOf(err)));
 	}
 
+	private boolean isCarTheme() {
+		return isCarActivity() || FermataApplication.get().isMirroringMode();
+	}
+
+	@Override
+	public void onConfigurationChanged(@NonNull Configuration newConfig) {
+		super.onConfigurationChanged(newConfig);
+		getActivityDelegate().onSuccess(d -> d.updateNightMode(getSystemUiMode()));
+	}
+
+	/**
+	 * The uiMode of the phone. The one of this activity is fixed, see {@link #attachBaseContext}.
+	 */
+	private static int getSystemUiMode() {
+		return FermataApplication.get().getResources().getConfiguration().uiMode;
+	}
+
+	/**
+	 * The activity keeps its light or dark mode, until it's created again. That may be postponed (see
+	 * {@link MainActivityDelegate#updateNightMode(int)}), and the views created meanwhile must not get
+	 * the colors of the new mode.
+	 */
 	@Override
 	protected void attachBaseContext(Context base) {
+		int theme = MainActivityPrefs.get().getThemePref(isCarTheme());
+		getDelegate().setLocalNightMode(NightMode.isNight(theme, getSystemUiMode()) ?
+				AppCompatDelegate.MODE_NIGHT_YES : AppCompatDelegate.MODE_NIGHT_NO);
 		super.attachBaseContext(MainActivityDelegate.attachBaseContext(base));
 	}
 
@@ -83,8 +111,7 @@ public class MainActivity extends SplitCompatActivityBase
 
 	@Override
 	protected void onCreate(Bundle savedInstanceState) {
-		MainActivityDelegate.setTheme(this,
-				isCarActivity() || FermataApplication.get().isMirroringMode());
+		MainActivityDelegate.setTheme(this, isCarTheme());
 		AddonManager.get().addBroadcastListener(this);
 		getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
 			@Override
@@ -116,6 +143,11 @@ public class MainActivity extends SplitCompatActivityBase
 	@Override
 	public boolean isCarActivity() {
 		return false;
+	}
+
+	@Override
+	public boolean isInBackground() {
+		return !getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.RESUMED);
 	}
 
 	@SuppressWarnings("unchecked")

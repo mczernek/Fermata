@@ -44,6 +44,12 @@ public class MirrorActivity extends CarActivity implements SurfaceHolder.Callbac
 	private SurfaceContainer sc;
 
 	@Override
+	protected void attachBaseContext(Context base) {
+		super.attachBaseContext(MainActivityDelegate.attachCarBaseContext(base,
+				base.getResources().getConfiguration().uiMode, false));
+	}
+
+	@Override
 	public void onCreate(Bundle savedInstanceState) {
 		super.onCreate(savedInstanceState);
 		md = MirrorDisplay.get();

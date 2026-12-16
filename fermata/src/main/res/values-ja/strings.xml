@@ -50,6 +50,9 @@
     <string name="theme_light">ライト</string>
     <string name="theme_dark">ダーク</string>
     <string name="theme_system">システム</string>
+    <string name="theme_dashcinema">DashCinema (自動)</string>
+    <string name="theme_dashcinema_light">DashCinema (ライト)</string>
+    <string name="theme_dashcinema_dark">DashCinema (ダーク)</string>
     <string name="theme_black">黒</string>
     <string name="theme_star_wars">スターウォーズ</string>
     <string name="theme_purple">紫</string>

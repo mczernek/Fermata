@@ -63,6 +63,7 @@ import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.Window;
 import android.widget.EditText;
 
 import androidx.annotation.LayoutRes;
@@ -74,6 +75,7 @@ import androidx.appcompat.widget.LinearLayoutCompat;
 import androidx.constraintlayout.widget.ConstraintLayout;
 import androidx.core.content.ContextCompat;
 import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.widget.ContentLoadingProgressBar;
 import androidx.fragment.app.Fragment;
@@ -163,6 +165,8 @@ public class MainActivityDelegate extends ActivityDelegate
 	public static final String INTENT_ACTION_UPDATE = "update";
 	public static final String INTENT_ACTION_FINISH = "finish";
 	private static final String INTENT_SCHEME = "fermata";
+	// How often it's checked, whether the postponed light or dark mode can be applied, ms
+	private static final long NIGHT_MODE_CHECK_INTERVAL = 2000;
 	private final HandlerExecutor handler = new HandlerExecutor(App.get().getHandler().getLooper());
 	private final NavBarMediator navBarMediator = new NavBarMediator();
 	private final FermataServiceUiBinder mediaServiceBinder;
@@ -178,6 +182,13 @@ public class MainActivityDelegate extends ActivityDelegate
 	private FutureSupplier<?> contentLoading;
 	private boolean barsHidden;
 	private boolean videoMode;
+	/**
+	 * The uiMode, the UI has been created with.
+	 */
+	private final int initialUiMode;
+	private boolean nightModeChanged;
+	private boolean nightModeCheckScheduled;
+	private int[] keptFragments = {};
 	private boolean siteVideoMode;
 	/**
 	 * The site's video is played by the media session (YouTube), see {@link #getSiteVideoEngine()}.
@@ -190,6 +201,7 @@ public class MainActivityDelegate extends ActivityDelegate
 	public MainActivityDelegate(AppActivity activity, FermataServiceUiBinder binder) {
 		super(activity);
 		mediaServiceBinder = binder;
+		initialUiMode = activity.getContext().getResources().getConfiguration().uiMode;
 	}
 
 	@NonNull
@@ -201,6 +213,29 @@ public class MainActivityDelegate extends ActivityDelegate
 	@SuppressWarnings("unchecked")
 	public static FutureSupplier<MainActivityDelegate> getActivityDelegate(Context ctx) {
 		return (FutureSupplier<MainActivityDelegate>) ActivityDelegate.getActivityDelegate(ctx);
+	}
+
+	/**
+	 * Like {@link #attachBaseContext(Context)}, with the light or dark mode of the car theme. It's for
+	 * the car apps only, the activities have {@link
+	 * androidx.appcompat.app.AppCompatDelegate#setLocalNightMode(int)}.
+	 *
+	 * @param uiMode the uiMode of the car
+	 * @param fixed  whether the mode must be kept, when the configuration of ctx is changed, e.g. of the
+	 *               phone
+	 */
+	public static Context attachCarBaseContext(Context ctx, int uiMode, boolean fixed) {
+		MainActivityPrefs prefs = Prefs.instance;
+		boolean night = NightMode.isNight(prefs.getThemePref(true), uiMode);
+		Context base = attachBaseContext(ctx);
+		if (!fixed && (base == ctx) &&
+				(NightMode.isNight(MainActivityPrefs.THEME_SYSTEM, ctx.getResources().getConfiguration().uiMode) == night))
+			return ctx;
+		// The configuration of the base context is not inherited
+		Configuration cfg = (base == ctx) ? new Configuration() :
+				new Configuration(base.getResources().getConfiguration());
+		cfg.uiMode = NightMode.setNight(cfg.uiMode, night);
+		return ctx.createConfigurationContext(cfg);
 	}
 
 	public static Context attachBaseContext(Context ctx) {
@@ -243,13 +278,16 @@ public class MainActivityDelegate extends ActivityDelegate
 		getPrefs().addBroadcastListener(this);
 		int navId;
 		int fragmentId;
+		int[] kept;
 
 		if (state != null) {
 			navId = state.getInt("navId", ID_NULL);
 			fragmentId = state.getInt("fragmentId", ID_NULL);
+			kept = state.getIntArray("keptFragments");
 		} else {
 			navId = ID_NULL;
 			fragmentId = ID_NULL;
+			kept = null;
 		}
 
 		AppActivity a = getAppActivity();
@@ -278,6 +316,7 @@ public class MainActivityDelegate extends ActivityDelegate
 			if (fragmentId != ID_NULL) {
 				setActiveNavItemId(navId);
 				showFragment(fragmentId);
+				if (kept != null) restoreKeptFragments(kept);
 				return;
 			}
 
@@ -389,6 +428,41 @@ public class MainActivityDelegate extends ActivityDelegate
 		if (isRecreating()) {
 			outState.putInt("navId", getActiveNavItemId());
 			outState.putInt("fragmentId", getActiveFragmentId());
+			outState.putIntArray("keptFragments", keptFragments);
+		}
+	}
+
+	@Override
+	protected void onActivityStop() {
+		// Before the fragments are removed
+		if (isRecreating()) keptFragments = getKeptFragments();
+		super.onActivityStop();
+	}
+
+	/**
+	 * The ids of the fragments, that must be created again together with the UI, even if they are
+	 * hidden, see {@link MainActivityFragment#isKeptOnRecreate()}.
+	 */
+	public int[] getKeptFragments() {
+		return getSupportFragmentManager().getFragments().stream()
+				.filter(f -> (f instanceof MainActivityFragment m) && m.isKeptOnRecreate())
+				.mapToInt(f -> ((MainActivityFragment) f).getFragmentId()).toArray();
+	}
+
+	/**
+	 * Creates the fragments, returned by {@link #getKeptFragments()} of the previous UI. The active
+	 * one is already shown, the others are hidden.
+	 */
+	public void restoreKeptFragments(int[] ids) {
+		var fm = getSupportFragmentManager();
+		for (int id : ids) {
+			if ((id == getActiveFragmentId()) || !AddonManager.get().hasAddon(id)) continue;
+			try {
+				var f = createFragment(id);
+				fm.beginTransaction().add(getFrameContainerId(), f).hide(f).commitNowAllowingStateLoss();
+			} catch (IllegalStateException err) {
+				Log.e(err, "Failed to restore fragment ", id);
+			}
 		}
 	}
 
@@ -397,11 +471,62 @@ public class MainActivityDelegate extends ActivityDelegate
 		else getHandler().post(super::recreate);
 	}
 
+	/**
+	 * The light or dark mode of the system (the phone or the car) may have been changed. The UI is
+	 * created again in the new mode. If that would interrupt the user, it's done afterwards, see
+	 * {@link #isNightModePostponed()}. In the background, it's done when the activity is resumed.
+	 */
+	public void updateNightMode(int uiMode) {
+		boolean night = NightMode.isNight(getPrefs().getThemePref(isCarActivity()), uiMode);
+		boolean current = NightMode.isNight(MainActivityPrefs.THEME_SYSTEM, initialUiMode);
+		nightModeChanged = night != current;
+		applyNightMode();
+	}
+
+	private void applyNightMode() {
+		if (!nightModeCheckScheduled) scheduleNightModeCheck(0);
+	}
+
+	private void scheduleNightModeCheck(long delay) {
+		nightModeCheckScheduled = true;
+		postDelayed(() -> {
+			nightModeCheckScheduled = false;
+			if (!nightModeChanged || isRecreating()) return;
+			// Checked again in onActivityResume()
+			if (getAppActivity().isInBackground()) return;
+			if (isNightModePostponed()) {
+				scheduleNightModeCheck(NIGHT_MODE_CHECK_INTERVAL);
+				return;
+			}
+			Log.i("The light or dark mode has been changed, recreating ", getAppActivity());
+			super.recreate();
+		}, delay);
+	}
+
+	/**
+	 * The UI is not created again during a full screen video, while the user is typing, or while
+	 * something is open, that can't be restored: a menu, a dialog, a form or the file picker.
+	 */
+	private boolean isNightModePostponed() {
+		return isVideoMode() || isMenuActive() || isKeyboardShown() ||
+				!NightMode.isRestorable(getActiveFragmentId()) || getAppActivity().isSuspended();
+	}
+
+	private boolean isKeyboardShown() {
+		FermataActivity a = getAppActivity();
+		if (a.isInputActive()) return true;
+		// The car apps have their own keyboard
+		if (a.isCarActivity()) return false;
+		var insets = ViewCompat.getRootWindowInsets(getWindow().getDecorView());
+		return (insets != null) && insets.isVisible(WindowInsetsCompat.Type.ime());
+	}
+
 	@Override
 	public void onActivityResume() {
 		super.onActivityResume();
 		checkMirroringMode(true);
 		onHostShown();
+		if (nightModeChanged) applyNightMode();
 		if (AUTO && getAppActivity().isCarActivity())
 			getMediaServiceBinder().getMediaSessionCallback().onCarScreenShown(getAppActivity());
 		for (FermataAddon addon : AddonManager.get().getAddons()) {
@@ -542,8 +667,8 @@ public class MainActivityDelegate extends ActivityDelegate
 		@StyleRes int theme = switch (Prefs.instance.getThemePref(auto)) {
 			case MainActivityPrefs.THEME_LIGHT -> R.style.AppTheme_Light;
 			case MainActivityPrefs.THEME_SYSTEM -> {
-				if ((ctx.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) ==
-						Configuration.UI_MODE_NIGHT_YES)
+				if (NightMode.isNight(MainActivityPrefs.THEME_SYSTEM,
+						ctx.getResources().getConfiguration().uiMode))
 					yield R.style.AppTheme_Dark;
 				else yield R.style.AppTheme_Light;
 			}
@@ -551,7 +676,9 @@ public class MainActivityDelegate extends ActivityDelegate
 			case MainActivityPrefs.THEME_STAR_WARS -> R.style.AppTheme_BlackStarWars;
 			case MainActivityPrefs.THEME_PURPLE -> R.style.AppTheme_Purple;
 			case MainActivityPrefs.THEME_CLASSIC -> R.style.AppTheme_Classic;
-			case MainActivityPrefs.THEME_DASHCINEMA -> R.style.AppTheme_DashCinema;
+			// Light or dark, depending on the night mode of the context
+			case MainActivityPrefs.THEME_DASHCINEMA, MainActivityPrefs.THEME_DASHCINEMA_LIGHT,
+					 MainActivityPrefs.THEME_DASHCINEMA_DARK -> R.style.AppTheme_DashCinema;
 			default -> R.style.AppTheme_Dark;
 		};
 		ctx.setTheme(theme);
@@ -572,6 +699,20 @@ public class MainActivityDelegate extends ActivityDelegate
 		}
 
 		return super.interceptTouchEvent(e, view);
+	}
+
+	@Override
+	public void setFullScreen(boolean fullScreen) {
+		super.setFullScreen(fullScreen);
+		if (getAppActivity().isCarActivity()) return;
+		// The flags of the theme have been cleared together with the full screen ones
+		TypedArray ta = getTheme().obtainStyledAttributes(new int[]{
+				android.R.attr.windowLightStatusBar, android.R.attr.windowLightNavigationBar});
+		Window w = getWindow();
+		var c = WindowCompat.getInsetsController(w, w.getDecorView());
+		c.setAppearanceLightStatusBars(ta.getBoolean(0, false));
+		c.setAppearanceLightNavigationBars(ta.getBoolean(1, false));
+		ta.recycle();
 	}
 
 	@Override
@@ -776,6 +917,15 @@ public class MainActivityDelegate extends ActivityDelegate
 		if (!isSiteVideoMode() || !sessionSiteVideo) return null;
 		MediaEngine eng = getMediaSessionCallback().getEngine();
 		return ((eng != null) && (eng.getId() == MediaPrefs.MEDIA_ENG_YT) && eng.canSeek()) ? eng : null;
+	}
+
+	/**
+	 * Our own video is in full screen and the UI is in the light mode. The panels shown over the video
+	 * are dark then, a bright panel on the black screen is dazzling.
+	 */
+	public boolean isDarkPanelsRequired() {
+		return isVideoMode() && !getBody().isBothMode() &&
+				!NightMode.isNight(MainActivityPrefs.THEME_SYSTEM, initialUiMode);
 	}
 
 	public void setContentLoading(FutureSupplier<?> contentLoading) {

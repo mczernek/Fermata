@@ -45,6 +45,9 @@
     <string name="theme_light">ពន្លឺ</string>
     <string name="theme_dark">ងងឹត</string>
     <string name="theme_system">ប្រព័ន្ធ</string>
+    <string name="theme_dashcinema">DashCinema (ស្វ័យប្រវត្តិ)</string>
+    <string name="theme_dashcinema_light">DashCinema (ពន្លឺ)</string>
+    <string name="theme_dashcinema_dark">DashCinema (ងងឹត)</string>
     <string name="theme_black">ខ្មៅ</string>
     <string name="theme_star_wars">សង្គ្រាមផ្កាយ</string>
     <string name="theme_purple">ពណ៌ស្វាយ</string>

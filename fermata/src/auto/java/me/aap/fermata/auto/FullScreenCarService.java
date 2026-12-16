@@ -3,6 +3,7 @@ package me.aap.fermata.auto;
 import static androidx.core.graphics.drawable.IconCompat.createWithResource;
 
 import android.content.Intent;
+import android.content.res.Configuration;
 import android.graphics.Rect;
 
 import androidx.annotation.DrawableRes;
@@ -80,6 +81,7 @@ public class FullScreenCarService extends CarAppService {
 		@NonNull
 		@Override
 		public Screen onCreateScreen(@NonNull Intent intent) {
+			CarDisplay.get().setDarkMode(getCarContext().isDarkMode());
 			CarDisplay.get().attach(this, initialAddon, carApp, CarService.isMediaCardIntent(intent));
 			return new DisplayScreen(getCarContext());
 		}
@@ -87,7 +89,14 @@ public class FullScreenCarService extends CarAppService {
 		@Override
 		public void onNewIntent(@NonNull Intent intent) {
 			// The app is opened again, e.g. from the app list
+			CarDisplay.get().setDarkMode(getCarContext().isDarkMode());
 			CarDisplay.get().attach(this, initialAddon, carApp, CarService.isMediaCardIntent(intent));
+		}
+
+		@Override
+		public void onCarConfigurationChanged(@NonNull Configuration newConfiguration) {
+			// Android Auto switches between the light and dark mode, e.g. at dusk
+			CarDisplay.get().setDarkMode(getCarContext().isDarkMode());
 		}
 
 		@Override

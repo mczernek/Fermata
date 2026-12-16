@@ -50,6 +50,9 @@
     <string name="theme_light">Claro</string>
     <string name="theme_dark">Escuro</string>
     <string name="theme_system">Sistema</string>
+    <string name="theme_dashcinema">DashCinema (auto)</string>
+    <string name="theme_dashcinema_light">DashCinema (claro)</string>
+    <string name="theme_dashcinema_dark">DashCinema (escuro)</string>
     <string name="theme_black">Preto</string>
     <string name="theme_star_wars">Guerra das Estrelas</string>
     <string name="theme_purple">Roxo</string>

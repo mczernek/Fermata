@@ -22,6 +22,7 @@ import me.aap.fermata.FermataApplication;
 import me.aap.fermata.media.engine.MediaEngine;
 import me.aap.fermata.media.service.DragSeek;
 import me.aap.fermata.ui.activity.MainActivityDelegate;
+import me.aap.fermata.ui.activity.NightMode;
 import me.aap.utils.function.Cancellable;
 import me.aap.utils.log.Log;
 
@@ -56,6 +57,11 @@ public final class CarDisplay {
 	@Nullable
 	private Class<?> carApp;
 	private boolean showLast;
+	/**
+	 * The mode of Android Auto, null if it is not known.
+	 */
+	@Nullable
+	private Boolean darkMode;
 	@Nullable
 	private CarInputEditText activeInput;
 	private Cancellable scrollUp = Cancellable.CANCELED;
@@ -157,16 +163,50 @@ public final class CarDisplay {
 		}
 
 		if (host == null) {
-			host = new CarDisplayHost(vd.getDisplay(), initialAddon);
-			host.setWindowSize(width, height);
-			host.getWindow().getDecorView().post(() -> {
-				if (host != null) host.setInsets(insets);
-			});
+			createHost(vd, initialAddon, ID_NULL);
 			if (showLast) {
 				showLast = false;
 				host.showLastSession();
 			}
 		}
+	}
+
+	private void createHost(VirtualDisplay vd, @Nullable String addon, @IdRes int fragmentId) {
+		host = new CarDisplayHost(vd.getDisplay(), addon, fragmentId, getUiMode());
+		host.setWindowSize(width, height);
+		host.getWindow().getDecorView().post(() -> {
+			if (host != null) host.setInsets(insets);
+		});
+	}
+
+	/**
+	 * Creates the UI again on the same screen, e.g. in the other mode (light or dark). The pages of
+	 * the services are not reloaded, see {@link me.aap.fermata.ui.activity.CarSessions}.
+	 */
+	void recreateHost(CarDisplayHost h) {
+		if ((h != host) || (vd == null)) return;
+		finishScroll();
+		int id = h.getActiveFragmentId();
+		int[] kept = h.getKeptFragments();
+		host = null;
+		h.destroy(true);
+		createHost(vd, null, id);
+		host.restoreKeptFragments(kept);
+	}
+
+	/**
+	 * The light or dark mode of Android Auto.
+	 */
+	public void setDarkMode(boolean dark) {
+		if ((darkMode != null) && (darkMode == dark)) return;
+		Log.i("Car dark mode: ", dark);
+		darkMode = dark;
+		if (host != null) host.updateNightMode(getUiMode());
+	}
+
+	private int getUiMode() {
+		int mode = FermataApplication.get().getResources().getConfiguration().uiMode;
+		return (darkMode == null) ? mode : NightMode.setNight(mode, darkMode);
 	}
 
 	public void releaseSurface(Surface surface) {
@@ -206,7 +246,7 @@ public final class CarDisplay {
 		var h = host;
 		host = null;
 		if (h != null) {
-			h.destroy();
+			h.destroy(false);
 			CarService.scheduleIdleCheck();
 		}
 		// The display is kept for the next full screen app: the web views of the sessions are bound

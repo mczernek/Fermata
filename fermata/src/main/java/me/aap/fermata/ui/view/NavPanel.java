@@ -8,6 +8,7 @@ import android.animation.AnimatorListenerAdapter;
 import android.animation.ObjectAnimator;
 import android.annotation.SuppressLint;
 import android.content.Context;
+import android.content.res.ColorStateList;
 import android.graphics.drawable.GradientDrawable;
 import android.view.MotionEvent;
 import android.view.View;
@@ -26,6 +27,7 @@ import androidx.constraintlayout.widget.ConstraintLayout;
 
 import me.aap.fermata.R;
 import me.aap.fermata.ui.activity.MainActivityDelegate;
+import me.aap.fermata.ui.activity.MainActivityListener;
 import me.aap.utils.function.IntSupplier;
 import me.aap.utils.pref.PreferenceStore;
 import me.aap.utils.pref.PreferenceStore.Pref;
@@ -41,13 +43,12 @@ import me.aap.utils.pref.SharedPreferenceStore;
  * so the panel has a move button there: tap it, then tap the screen near the target corner.
  */
 @SuppressLint("ViewConstructor")
-public final class NavPanel extends LinearLayout {
+public final class NavPanel extends LinearLayout implements MainActivityListener {
 	public static final int TOP_START = 0;
 	public static final int TOP_END = 1;
 	public static final int BOTTOM_START = 2;
 	public static final int BOTTOM_END = 3;
 	private static final long HIDE_DELAY = 5000;
-	private static final int MOVE_MODE_COLOR = 0xFFFFC107;
 	private static final long FADE_DURATION = 150;
 	private static final long SNAP_DURATION = 200;
 	private static final String PREFS_NAME = "NavPanel";
@@ -68,6 +69,7 @@ public final class NavPanel extends LinearLayout {
 	private boolean moveMode;
 	private boolean moveGesture;
 	private AppCompatImageView moveButton;
+	private boolean darkPanel;
 	@Nullable
 	private ObjectAnimator fade;
 
@@ -90,14 +92,36 @@ public final class NavPanel extends LinearLayout {
 		setElevation(toPx(ctx, 20));
 		int pad = (int) toPx(ctx, 4);
 		setPadding(pad, pad, pad, pad);
-		GradientDrawable bg = new GradientDrawable();
-		bg.setColor(0xEB0A1417); // DashCinema ground, slightly translucent
-		bg.setStroke((int) toPx(ctx, 1), ContextCompat.getColor(ctx, R.color.dc_line));
-		bg.setCornerRadius(toPx(ctx, 32));
-		setBackground(bg);
+		setPanelBackground();
 		createButtons();
 		setLayoutParams(createLayoutParams(corner));
 		setVisibility(GONE);
+		a.addBroadcastListener(this, MODE_CHANGED | ACTIVITY_DESTROY);
+	}
+
+	private void setPanelBackground() {
+		Context ctx = getContext();
+		GradientDrawable bg = new GradientDrawable();
+		bg.setColor(ContextCompat.getColor(ctx, darkPanel ? R.color.dc_video_panel : R.color.dc_panel));
+		bg.setStroke((int) toPx(ctx, 1),
+				ContextCompat.getColor(ctx, darkPanel ? R.color.dc_video_line : R.color.dc_line));
+		bg.setCornerRadius(toPx(ctx, 32));
+		setBackground(bg);
+	}
+
+	private ColorStateList getButtonTint() {
+		return ColorStateList.valueOf(ContextCompat.getColor(getContext(),
+				darkPanel ? R.color.dc_video_text : R.color.dc_cream));
+	}
+
+	@Override
+	public void onActivityEvent(MainActivityDelegate a, long e) {
+		if (handleActivityDestroyEvent(a, e) || (darkPanel == a.isDarkPanelsRequired())) return;
+		darkPanel = !darkPanel;
+		setPanelBackground();
+		for (int i = 0, n = getChildCount(); i < n; i++) {
+			if (getChildAt(i) instanceof ImageView v) v.setImageTintList(getButtonTint());
+		}
 	}
 
 	/**
@@ -271,7 +295,7 @@ public final class NavPanel extends LinearLayout {
 		this.moveMode = moveMode;
 		show();
 		if (moveButton == null) return;
-		if (moveMode) moveButton.setColorFilter(MOVE_MODE_COLOR);
+		if (moveMode) moveButton.setColorFilter(ContextCompat.getColor(getContext(), R.color.dc_panel_move));
 		else moveButton.clearColorFilter();
 	}
 
@@ -410,6 +434,7 @@ public final class NavPanel extends LinearLayout {
 		var v = new AppCompatImageView(ctx);
 		int pad = size / 4;
 		v.setImageResource(icon);
+		v.setImageTintList(getButtonTint());
 		v.setContentDescription(ctx.getString(desc));
 		v.setPadding(pad, pad, pad, pad);
 		v.setScaleType(ImageView.ScaleType.FIT_CENTER);

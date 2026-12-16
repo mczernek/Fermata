@@ -17,6 +17,7 @@ import static me.aap.utils.ui.UiUtils.showAlert;
 
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
 import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.PorterDuff;
@@ -28,6 +29,7 @@ import android.os.OperationCanceledException;
 import android.os.SystemClock;
 import android.text.TextWatcher;
 import android.view.KeyEvent;
+import android.view.LayoutInflater;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -54,6 +56,8 @@ import me.aap.fermata.media.service.FermataMediaServiceConnection;
 import me.aap.fermata.ui.activity.CarSessions;
 import me.aap.fermata.ui.activity.FermataActivity;
 import me.aap.fermata.ui.activity.MainActivityDelegate;
+import me.aap.fermata.ui.activity.MainActivityPrefs;
+import me.aap.fermata.ui.activity.NightMode;
 import me.aap.fermata.ui.view.MediaItemListView;
 import me.aap.fermata.ui.view.VideoView;
 import me.aap.utils.async.FutureSupplier;
@@ -70,6 +74,8 @@ import me.aap.utils.ui.menu.OverlayMenu;
  */
 public class MainCarActivity extends CarActivity implements FermataActivity {
 	static FermataMediaServiceConnection service;
+	private static final String STATE_NIGHT = "me.aap.fermata.auto.NIGHT";
+	private static final String STATE_FRAGMENT = "me.aap.fermata.auto.FRAGMENT";
 	private static Function<Context, ActivityDelegate> contextToDelegate;
 	@SuppressWarnings("unchecked")
 	@NonNull
@@ -79,6 +85,12 @@ public class MainCarActivity extends CarActivity implements FermataActivity {
 	private TextWatcher textWatcher;
 	@IdRes
 	private int initialFragmentId;
+	/**
+	 * Whether the UI has been created in the dark mode.
+	 */
+	private boolean night;
+	private Context hostContext;
+	private LayoutInflater inflater;
 
 	/**
 	 * The class name of the addon to show on start, or null for the default screen. Subclasses are
@@ -97,22 +109,75 @@ public class MainCarActivity extends CarActivity implements FermataActivity {
 
 	@Override
 	protected void attachBaseContext(Context base) {
-		super.attachBaseContext(MainActivityDelegate.attachBaseContext(base));
+		int uiMode = base.getResources().getConfiguration().uiMode;
+		night = NightMode.isNight(MainActivityPrefs.get().getThemePref(true), uiMode);
+		hostContext = base;
+		super.attachBaseContext(MainActivityDelegate.attachCarBaseContext(base, uiMode, false));
+	}
+
+	/**
+	 * The inflater of Android Auto has its own context. The views must be created with the context of
+	 * this activity, if the theme has another mode (light or dark) than the car.
+	 */
+	@Override
+	public LayoutInflater getLayoutInflater() {
+		if (inflater == null) {
+			LayoutInflater i = super.getLayoutInflater();
+			Context ctx = getBaseContext();
+			inflater = (i.getContext() == ctx) || (ctx == hostContext) ? i : i.cloneInContext(ctx);
+		}
+		return inflater;
 	}
 
 	@Override
 	public void onCreate(Bundle savedInstanceState) {
 		MainActivityDelegate.setTheme(this, true);
-		super.onCreate(savedInstanceState);
+		// Created again in the other mode: the same screen with new fragments
+		boolean recreated = isRecreatedInOtherMode(savedInstanceState);
+		int fragmentId = recreated ? getRecreatedFragmentId(savedInstanceState) : ID_NULL;
+		Bundle state = recreated ? null : savedInstanceState;
+		super.onCreate(state);
 		initCarActivity(this);
+		// Android Auto creates the activity again, when the light or dark mode is changed
+		if (NightMode.isAuto(MainActivityPrefs.get().getThemePref(true)))
+			setIgnoreConfigChanges(~ActivityInfo.CONFIG_UI_MODE);
 		// Completes immediately, if the service is connected and the addon is loaded
 		delegate = CarDisplayHost.getFragmentId(getInitialAddon()).then(id -> {
-			initialFragmentId = id;
+			initialFragmentId = (fragmentId == ID_NULL) ? id : fragmentId;
 			FermataMediaServiceConnection s = service;
 			if ((s != null) && s.isConnected()) return completed(s);
 			return FermataMediaServiceConnection.connect(this).main().map(c -> service = c);
 		}).main().onFailure(err -> showAlert(getContext(), String.valueOf(err)))
-				.map(c -> onCreate(savedInstanceState, c));
+				.map(c -> onCreate(state, c));
+	}
+
+	@Override
+	public void onSaveInstanceState(Bundle state) {
+		super.onSaveInstanceState(state);
+		MainActivityDelegate d = delegate.peek();
+		if (d == null) return;
+		state.putBoolean(STATE_NIGHT, night);
+		state.putInt(STATE_FRAGMENT, d.getActiveFragmentId());
+	}
+
+	/**
+	 * Whether the previous instance of this activity has been destroyed, because the light or dark
+	 * mode has been changed.
+	 */
+	private boolean isRecreatedInOtherMode(@Nullable Bundle state) {
+		return (state != null) && state.containsKey(STATE_NIGHT) &&
+				(state.getBoolean(STATE_NIGHT) != night);
+	}
+
+	/**
+	 * The active fragment of the previous instance of this activity, or ID_NULL for the default one, if
+	 * it can't be shown again. Android Auto decides when the activity is created again, so unlike in
+	 * {@link MainActivityDelegate#updateNightMode(int)}, it can't wait until a form is closed.
+	 */
+	@IdRes
+	private static int getRecreatedFragmentId(Bundle state) {
+		int id = state.getInt(STATE_FRAGMENT, ID_NULL);
+		return NightMode.isRestorable(id) ? id : ID_NULL;
 	}
 
 	static void initCarActivity(CarActivity a) {
