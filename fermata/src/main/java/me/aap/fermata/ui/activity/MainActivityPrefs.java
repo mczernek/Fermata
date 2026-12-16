@@ -30,7 +30,12 @@ public interface MainActivityPrefs
 	int THEME_STAR_WARS = 4;
 	int THEME_PURPLE = 5;
 	int THEME_CLASSIC = 6;
+	/**
+	 * Light or dark, follows the phone or, in the car, Android Auto.
+	 */
 	int THEME_DASHCINEMA = 7;
+	int THEME_DASHCINEMA_LIGHT = 8;
+	int THEME_DASHCINEMA_DARK = 9;
 	int CLOCK_POS_NONE = 0;
 	int CLOCK_POS_LEFT = 1;
 	int CLOCK_POS_RIGHT = 2;

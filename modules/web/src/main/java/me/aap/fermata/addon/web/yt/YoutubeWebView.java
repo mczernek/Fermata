@@ -25,6 +25,7 @@ import org.json.JSONTokener;
 import java.util.List;
 
 import me.aap.fermata.BuildConfig;
+import me.aap.fermata.FermataApplication;
 import me.aap.fermata.addon.web.FermataChromeClient;
 import me.aap.fermata.addon.web.FermataJsInterface;
 import me.aap.fermata.addon.web.FermataWebView;
@@ -48,12 +49,19 @@ public class YoutubeWebView extends FermataWebView {
 					"  }\n" +
 					"  window.__fermataQ = null;\n" +
 					"}\n";
+	// How long a destroyed car activity may take to be created again, ms
+	private static final long CLAIM_TIMEOUT = 3000;
+	// How long a video may take to continue, after the page has been moved to another UI, ms
+	private static final long MOVE_TIMEOUT = 5000;
 	private YoutubeJsInterface js;
 	// Reported by the page: the bare video, which has no YouTube controls, is what's in full screen
 	boolean videoFullScreen;
 	// The video this page is reopening, set as it was once it starts playing
 	@Nullable
 	private Video reopening;
+	@Nullable
+	private String movedUrl;
+	private long movedTime;
 
 	// left: when it stopped playing, as SystemClock.elapsedRealtime(), or now if it's playing
 	record Video(String url, long position, boolean playing, long left) {
@@ -124,8 +132,46 @@ public class YoutubeWebView extends FermataWebView {
 	public void onActivityEvent(MainActivityDelegate a, long e) {
 		// The page is gone with its activity (e.g. Fermata Auto exited from Android Auto), and nothing
 		// can continue its playback. Switching to another section only detaches it until it's shown again.
-		if ((e == ACTIVITY_DESTROY) && (js != null)) js.pageRemoved();
+		if ((e == ACTIVITY_DESTROY) && (js != null)) {
+			if (!a.isCarActivityNotMirror()) {
+				js.pageRemoved();
+			} else if (!a.isRecreating()) {
+				// The page is shared by the car apps (see WebSession). Android Auto destroys the activity also
+				// to create it again in the other mode (light or dark), then the page is claimed right away.
+				FermataApplication.get().getHandler().postDelayed(() -> {
+					MainActivityDelegate d = MainActivityDelegate.getActivityDelegate(getContext()).peek();
+					if ((d == null) || (d == a)) js.pageRemoved();
+				}, CLAIM_TIMEOUT);
+			}
+		}
 		super.onActivityEvent(a, e);
+	}
+
+	/**
+	 * The page is hidden for a moment, while it's moved. YouTube then unloads the video and doesn't
+	 * continue it, without a pause event: the session is still playing, unless the user paused it.
+	 */
+	@Override
+	protected void hostChanged(@Nullable MainActivityDelegate from, MainActivityDelegate to) {
+		super.hostChanged(from, to);
+		movedUrl = getUrl();
+		movedTime = SystemClock.elapsedRealtime();
+		MediaSessionCallback cb = to.getMediaSessionCallback();
+		// The page may unload the video some time after it's shown
+		for (int delay : new int[]{300, 1000, 2500}) {
+			to.postDelayed(() -> {
+				if ((js != null) && (cb.getEngine() == js.getEngine()) && cb.isPlaying()) play();
+			}, delay);
+		}
+	}
+
+	/**
+	 * Whether the page has just been moved to another UI with this video: the video isn't started by the
+	 * user, so it stays in or out of the full screen, as it was.
+	 */
+	boolean isJustMoved() {
+		return (movedUrl != null) && movedUrl.equals(getUrl()) &&
+				((SystemClock.elapsedRealtime() - movedTime) < MOVE_TIMEOUT);
 	}
 
 	/**

@@ -58,6 +58,7 @@ import me.aap.fermata.FermataApplication;
 import me.aap.fermata.R;
 import me.aap.fermata.ui.activity.MainActivityDelegate;
 import me.aap.fermata.ui.activity.MainActivityPrefs;
+import me.aap.fermata.ui.activity.NightMode;
 import me.aap.utils.collection.CollectionUtils;
 import me.aap.utils.function.Supplier;
 import me.aap.utils.pref.PreferenceStore.Pref;
@@ -72,6 +73,13 @@ public class LauncherActivity extends AppCompatActivity {
 
 	static LauncherActivity getActiveInstance() {
 		return activeInstance;
+	}
+
+	@Override
+	protected void attachBaseContext(Context base) {
+		getDelegate().setLocalNightMode(
+				NightMode.getAppCompatMode(MainActivityPrefs.get().getThemePref(true)));
+		super.attachBaseContext(base);
 	}
 
 	@Override

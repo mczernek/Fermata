@@ -8,6 +8,7 @@ import android.animation.AnimatorListenerAdapter;
 import android.animation.ObjectAnimator;
 import android.annotation.SuppressLint;
 import android.content.Context;
+import android.content.res.ColorStateList;
 import android.graphics.drawable.GradientDrawable;
 import android.view.MotionEvent;
 import android.view.View;
@@ -47,7 +48,6 @@ public final class NavPanel extends LinearLayout {
 	public static final int BOTTOM_START = 2;
 	public static final int BOTTOM_END = 3;
 	private static final long HIDE_DELAY = 5000;
-	private static final int MOVE_MODE_COLOR = 0xFFFFC107;
 	private static final long FADE_DURATION = 150;
 	private static final long SNAP_DURATION = 200;
 	private static final String PREFS_NAME = "NavPanel";
@@ -91,7 +91,7 @@ public final class NavPanel extends LinearLayout {
 		int pad = (int) toPx(ctx, 4);
 		setPadding(pad, pad, pad, pad);
 		GradientDrawable bg = new GradientDrawable();
-		bg.setColor(0xEB0A1417); // DashCinema ground, slightly translucent
+		bg.setColor(ContextCompat.getColor(ctx, R.color.dc_panel));
 		bg.setStroke((int) toPx(ctx, 1), ContextCompat.getColor(ctx, R.color.dc_line));
 		bg.setCornerRadius(toPx(ctx, 32));
 		setBackground(bg);
@@ -271,7 +271,7 @@ public final class NavPanel extends LinearLayout {
 		this.moveMode = moveMode;
 		show();
 		if (moveButton == null) return;
-		if (moveMode) moveButton.setColorFilter(MOVE_MODE_COLOR);
+		if (moveMode) moveButton.setColorFilter(ContextCompat.getColor(getContext(), R.color.dc_panel_move));
 		else moveButton.clearColorFilter();
 	}
 
@@ -410,6 +410,7 @@ public final class NavPanel extends LinearLayout {
 		var v = new AppCompatImageView(ctx);
 		int pad = size / 4;
 		v.setImageResource(icon);
+		v.setImageTintList(ColorStateList.valueOf(ContextCompat.getColor(ctx, R.color.dc_cream)));
 		v.setContentDescription(ctx.getString(desc));
 		v.setPadding(pad, pad, pad, pad);
 		v.setScaleType(ImageView.ScaleType.FIT_CENTER);

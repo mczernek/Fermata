@@ -16,6 +16,7 @@ import static me.aap.utils.ui.UiUtils.showAlert;
 
 import android.content.Context;
 import android.content.Intent;
+import android.content.res.Configuration;
 import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Bundle;
@@ -68,8 +69,20 @@ public class MainActivity extends SplitCompatActivityBase
 		}).onFailure(err -> showAlert(getContext(), String.valueOf(err)));
 	}
 
+	private boolean isCarTheme() {
+		return isCarActivity() || FermataApplication.get().isMirroringMode();
+	}
+
+	@Override
+	public void onConfigurationChanged(@NonNull Configuration newConfig) {
+		super.onConfigurationChanged(newConfig);
+		getActivityDelegate().onSuccess(d -> d.updateNightMode(newConfig.uiMode));
+	}
+
 	@Override
 	protected void attachBaseContext(Context base) {
+		getDelegate().setLocalNightMode(
+				NightMode.getAppCompatMode(MainActivityPrefs.get().getThemePref(isCarTheme())));
 		super.attachBaseContext(MainActivityDelegate.attachBaseContext(base));
 	}
 
@@ -83,8 +96,7 @@ public class MainActivity extends SplitCompatActivityBase
 
 	@Override
 	protected void onCreate(Bundle savedInstanceState) {
-		MainActivityDelegate.setTheme(this,
-				isCarActivity() || FermataApplication.get().isMirroringMode());
+		MainActivityDelegate.setTheme(this, isCarTheme());
 		AddonManager.get().addBroadcastListener(this);
 		getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
 			@Override

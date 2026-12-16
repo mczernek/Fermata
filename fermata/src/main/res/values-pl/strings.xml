@@ -45,6 +45,9 @@
     <string name="theme_light">Jasny</string>
     <string name="theme_dark">Ciemny</string>
     <string name="theme_system">System</string>
+    <string name="theme_dashcinema">DashCinema (auto)</string>
+    <string name="theme_dashcinema_light">DashCinema (jasny)</string>
+    <string name="theme_dashcinema_dark">DashCinema (ciemny)</string>
     <string name="theme_black">Czarny</string>
     <string name="theme_star_wars">Gwiezdne Wojny</string>
     <string name="theme_purple">Fioletowy</string>

@@ -46,7 +46,7 @@
         android:layout_marginStart="14dp"
         android:layout_marginTop="7dp"
         android:visibility="gone"
-        app:indicatorColor="@color/dc_tv"
+        app:indicatorColor="@color/dc_tv_accent"
         app:trackColor="@color/dc_tv_track"
         app:trackCornerRadius="2dp"
         app:trackThickness="4dp"

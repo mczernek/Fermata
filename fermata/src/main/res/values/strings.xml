@@ -60,7 +60,9 @@
     <string name="theme_star_wars">Star Wars</string>
     <string name="theme_purple">Purple</string>
     <string name="theme_classic">Classic</string>
-    <string name="theme_dashcinema" translatable="false">DashCinema</string>
+    <string name="theme_dashcinema">DashCinema (auto)</string>
+    <string name="theme_dashcinema_light">DashCinema (light)</string>
+    <string name="theme_dashcinema_dark">DashCinema (dark)</string>
 
     <string name="nav_bar_pos">Navigation bar position</string>
     <string name="nav_bar_pos_sub">Current position: %1$s</string>

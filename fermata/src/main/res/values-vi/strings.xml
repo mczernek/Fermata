@@ -45,6 +45,9 @@
     <string name="theme_light">Sáng</string>
     <string name="theme_dark">tối</string>
     <string name="theme_system">Hệ thống</string>
+    <string name="theme_dashcinema">DashCinema (tự động)</string>
+    <string name="theme_dashcinema_light">DashCinema (sáng)</string>
+    <string name="theme_dashcinema_dark">DashCinema (tối)</string>
     <string name="theme_black">Đen</string>
     <string name="theme_star_wars">Chiến tranh giữa các vì sao</string>
     <string name="theme_purple">Màu tím</string>

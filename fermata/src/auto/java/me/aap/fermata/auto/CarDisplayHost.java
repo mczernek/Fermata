@@ -77,6 +77,7 @@ final class CarDisplayHost extends ContextThemeWrapper
 	@IdRes
 	private int initialFragmentId;
 	private boolean destroyed;
+	private boolean recreatePending;
 	@Nullable
 	private View suspendedView;
 	@Nullable
@@ -85,10 +86,13 @@ final class CarDisplayHost extends ContextThemeWrapper
 
 	/**
 	 * @param initialAddon the class name of the addon to show on start, or null
+	 * @param fragmentId   the fragment to show on start instead of the addon, or ID_NULL
+	 * @param uiMode       the uiMode of the car, i.e. light or dark
 	 */
-	CarDisplayHost(Display display, @Nullable String initialAddon) {
-		super(MainActivityDelegate.attachBaseContext(
-				FermataApplication.get().createDisplayContext(display)), 0);
+	CarDisplayHost(Display display, @Nullable String initialAddon, @IdRes int fragmentId,
+								 int uiMode) {
+		super(MainActivityDelegate.attachCarBaseContext(
+				FermataApplication.get().createDisplayContext(display), uiMode), 0);
 		MainActivityDelegate.setTheme(this, true);
 		fragments = FragmentController.createController(new Host(this));
 		fragments.attachHost(null);
@@ -115,7 +119,8 @@ final class CarDisplayHost extends ContextThemeWrapper
 
 		fragments.dispatchCreate();
 		// Completes immediately, if the service is connected and the addon is loaded
-		delegate = getFragmentId(initialAddon).then(id -> {
+		var fragment = (fragmentId == ID_NULL) ? getFragmentId(initialAddon) : completed(fragmentId);
+		delegate = fragment.then(id -> {
 			initialFragmentId = id;
 			return connect();
 		}).main().map(this::onCreate)
@@ -163,10 +168,14 @@ final class CarDisplayHost extends ContextThemeWrapper
 		return d;
 	}
 
-	void destroy() {
+	/**
+	 * @param recreating the UI is created again, so the connection to the service is kept
+	 */
+	void destroy(boolean recreating) {
 		if (destroyed) return;
 		destroyed = true;
 		delegate.onSuccess(d -> {
+			if (recreating) d.getMediaSessionCallback().onCarScreenLeft(this);
 			fragments.dispatchPause();
 			fragments.dispatchStop();
 			d.onActivityDestroy();
@@ -174,6 +183,7 @@ final class CarDisplayHost extends ContextThemeWrapper
 		});
 		delegate.cancel();
 		window.dismiss();
+		if (recreating) return;
 		FermataMediaServiceConnection s = service;
 		service = null;
 		if (s != null) s.disconnect();
@@ -281,6 +291,8 @@ final class CarDisplayHost extends ContextThemeWrapper
 		suspendedView = null;
 		if (v.getParent() instanceof ViewGroup g) g.removeView(v);
 		shown();
+		// After the requested screen has been shown
+		if (recreatePending) FermataApplication.get().getHandler().postDelayed(this::recreate, 500);
 	}
 
 	private View createSuspendedView() {
@@ -387,8 +399,21 @@ final class CarDisplayHost extends ContextThemeWrapper
 		return window.findViewById(id);
 	}
 
+	/**
+	 * The light or dark mode has been changed. A suspended UI is created again, when it's resumed:
+	 * now it would take the web page from the car app, where it is shown.
+	 */
 	@Override
 	public void recreate() {
+		if (destroyed) return;
+		recreatePending = suspendedView != null;
+		if (!recreatePending) CarDisplay.get().recreateHost(this);
+	}
+
+	void updateNightMode(int uiMode) {
+		delegate.onSuccess(d -> {
+			if (!destroyed) d.updateNightMode(uiMode);
+		});
 	}
 
 	@Override

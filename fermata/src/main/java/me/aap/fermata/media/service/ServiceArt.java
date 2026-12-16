@@ -105,7 +105,7 @@ public final class ServiceArt {
 				float box = SIZE * 0.62f;
 				float off = (SIZE - box) / 2;
 				Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-				p.setColor(ContextCompat.getColor(ctx, R.color.dc_surface_high));
+				p.setColor(ContextCompat.getColor(ctx, R.color.dc_logo_box));
 				c.drawRoundRect(new RectF(off, off, off + box, off + box), box * 0.27f, box * 0.27f, p);
 				float max = box * 0.78f;
 				float scale = Math.min(max / logo.getWidth(), max / logo.getHeight());

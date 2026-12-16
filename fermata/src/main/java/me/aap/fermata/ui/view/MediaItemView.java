@@ -208,7 +208,7 @@ public class MediaItemView extends ConstraintLayout
 		ImageView icon = getIcon();
 		int color;
 		if (logo || (i == null)) {
-			color = DcViews.color(ctx, R.color.dc_surface_high);
+			color = DcViews.color(ctx, R.color.dc_logo_box);
 		} else {
 			int[] palette = {R.color.dc_tv, R.color.dc_web, R.color.dc_youtube, R.color.dc_pink,
 					R.color.dc_orange, R.color.dc_disney, R.color.dc_other, R.color.dc_canal};

@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- DashCinema palette -->
+    <!--
+        DashCinema palette. These are the dark mode colors and those, that are the same in both modes.
+        The light mode ones are in values-notnight/dashcinema_colors.xml: they are used when the
+        night mode of the context is "no", see NightMode. The tokens are named after the dark colors.
+    -->
+    <bool name="dc_light">false</bool>
     <color name="dc_ground">#0A1417</color>
     <color name="dc_bar">#0F1D21</color>
     <color name="dc_surface">#15252B</color>
@@ -15,6 +20,15 @@
     <color name="dc_chip_text">#CFDCDE</color>
     <color name="dc_card">#122127</color>
     <color name="dc_scrim">#B3050B0D</color>
+    <!-- The navigation panel: the ground, slightly translucent -->
+    <color name="dc_panel">#EB0A1417</color>
+    <color name="dc_panel_move">#FFC107</color>
+
+    <!-- The same in both modes: over a video and behind the channel logos, made for dark screens -->
+    <color name="dc_video_panel">#EB0A1417</color>
+    <color name="dc_video_line">#24383F</color>
+    <color name="dc_video_text">#F3EEE4</color>
+    <color name="dc_logo_box">#1A2C33</color>
 
     <!-- One color per service, solid for the tiles, dim for the group rows -->
     <color name="dc_youtube">#FF5A4F</color>
@@ -27,6 +41,8 @@
     <color name="dc_player_pl">#FFC94D</color>
     <color name="dc_prime_video">#00A8E1</color>
     <color name="dc_tv">#2BC4A0</color>
+    <!-- The TV color of small details (icons, progress) on the surfaces -->
+    <color name="dc_tv_accent">#2BC4A0</color>
     <color name="dc_tv_dim">#10302B</color>
     <color name="dc_tv_track">#1F4A42</color>
     <color name="dc_pink">#FF7FB0</color>

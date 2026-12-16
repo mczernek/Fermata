@@ -265,10 +265,14 @@ public class FermataWebView extends WebView
 	/**
 	 * The page has been moved to the UI of another car app.
 	 */
-	void hostChanged(@Nullable MainActivityDelegate from, MainActivityDelegate to) {
+	protected void hostChanged(@Nullable MainActivityDelegate from, MainActivityDelegate to) {
+		// The UI, where the page is shown, may have another mode (light or dark)
+		setForceDark(getAddon(), false);
 		if (from == to) return;
 		if (from != null) from.removeBroadcastListener(this);
 		to.addBroadcastListener(this);
+		// Removed, if the previous UI has been destroyed
+		getAddon().getPreferenceStore().addBroadcastListener(this);
 	}
 
 	@Override
@@ -311,13 +315,13 @@ public class FermataWebView extends WebView
 	private void setForceDark(WebBrowserAddon a, boolean reload) {
 		if ((VERSION.SDK_INT >= VERSION_CODES.TIRAMISU) &&
 				(WebViewFeature.isFeatureSupported(ALGORITHMIC_DARKENING))) {
-			boolean dark = a.isForceDark() || (isDarkPhoneTheme() && a.isAutoDark());
+			boolean dark = a.isForceDark() || (isDarkTheme() && a.isAutoDark());
 			WebSettingsCompat.setAlgorithmicDarkeningAllowed(getSettings(), dark);
 			if (reload) reload();
 		} else if (WebViewFeature.isFeatureSupported(FORCE_DARK)) {
 			int force;
 			int strategy;
-			if (a.isForceDark() || (isDarkPhoneTheme() && a.isAutoDark())) {
+			if (a.isForceDark() || (isDarkTheme() && a.isAutoDark())) {
 				force = WebSettingsCompat.FORCE_DARK_ON;
 				strategy = WebSettingsCompat.DARK_STRATEGY_PREFER_WEB_THEME_OVER_USER_AGENT_DARKENING;
 			} else {
@@ -331,8 +335,9 @@ public class FermataWebView extends WebView
 		}
 	}
 
-	private boolean isDarkPhoneTheme() {
-		int mode = getResources().getConfiguration().uiMode;
+	private boolean isDarkTheme() {
+		// Not the resources of the view: the page may have been moved to another UI
+		int mode = getContext().getResources().getConfiguration().uiMode;
 		return (mode & UI_MODE_NIGHT_MASK) == UI_MODE_NIGHT_YES;
 	}
 

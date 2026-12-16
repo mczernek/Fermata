@@ -1,11 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
 
     <!--
         DashCinema: night teal ground, cream text, orange for the active state (the colors of the
-        app icon). Each service has its own color, see dashcinema_colors.xml.
+        app icon). Each service has its own color, see dashcinema_colors.xml. The light mode has the
+        same theme with the colors from values-notnight.
     -->
     <style name="AppTheme.DashCinema">
+
+        <!-- Also tells the web pages, which color scheme they should use -->
+        <item name="android:isLightTheme" tools:targetApi="q">@bool/dc_light</item>
+        <item name="android:windowLightStatusBar">@bool/dc_light</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="o_mr1">@bool/dc_light</item>
 
         <item name="android:colorBackground">@color/dc_ground</item>
 

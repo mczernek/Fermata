@@ -63,6 +63,7 @@ import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.Window;
 import android.widget.EditText;
 
 import androidx.annotation.LayoutRes;
@@ -74,6 +75,7 @@ import androidx.appcompat.widget.LinearLayoutCompat;
 import androidx.constraintlayout.widget.ConstraintLayout;
 import androidx.core.content.ContextCompat;
 import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.widget.ContentLoadingProgressBar;
 import androidx.fragment.app.Fragment;
@@ -178,6 +180,11 @@ public class MainActivityDelegate extends ActivityDelegate
 	private FutureSupplier<?> contentLoading;
 	private boolean barsHidden;
 	private boolean videoMode;
+	/**
+	 * The uiMode, the UI has been created with.
+	 */
+	private final int initialUiMode;
+	private boolean nightModeChanged;
 	private boolean siteVideoMode;
 	/**
 	 * The site's video is played by the media session (YouTube), see {@link #getSiteVideoEngine()}.
@@ -190,6 +197,7 @@ public class MainActivityDelegate extends ActivityDelegate
 	public MainActivityDelegate(AppActivity activity, FermataServiceUiBinder binder) {
 		super(activity);
 		mediaServiceBinder = binder;
+		initialUiMode = activity.getContext().getResources().getConfiguration().uiMode;
 	}
 
 	@NonNull
@@ -201,6 +209,27 @@ public class MainActivityDelegate extends ActivityDelegate
 	@SuppressWarnings("unchecked")
 	public static FutureSupplier<MainActivityDelegate> getActivityDelegate(Context ctx) {
 		return (FutureSupplier<MainActivityDelegate>) ActivityDelegate.getActivityDelegate(ctx);
+	}
+
+	/**
+	 * Like {@link #attachBaseContext(Context)}, with the light or dark mode of the car theme. It's for
+	 * the car apps only, the activities have {@link
+	 * androidx.appcompat.app.AppCompatDelegate#setLocalNightMode(int)}.
+	 *
+	 * @param uiMode the uiMode of the car
+	 */
+	public static Context attachCarBaseContext(Context ctx, int uiMode) {
+		MainActivityPrefs prefs = Prefs.instance;
+		boolean night = NightMode.isNight(prefs.getThemePref(true), uiMode);
+		Context base = attachBaseContext(ctx);
+		if ((base == ctx) &&
+				(NightMode.isNight(MainActivityPrefs.THEME_SYSTEM, ctx.getResources().getConfiguration().uiMode) == night))
+			return ctx;
+		// The configuration of the base context is not inherited
+		Configuration cfg = (base == ctx) ? new Configuration() :
+				new Configuration(base.getResources().getConfiguration());
+		cfg.uiMode = NightMode.setNight(cfg.uiMode, night);
+		return ctx.createConfigurationContext(cfg);
 	}
 
 	public static Context attachBaseContext(Context ctx) {
@@ -397,6 +426,31 @@ public class MainActivityDelegate extends ActivityDelegate
 		else getHandler().post(super::recreate);
 	}
 
+	/**
+	 * The light or dark mode of the system (the phone or the car) may have been changed. The UI is
+	 * created again in the new mode. Not, while a video or the keyboard is shown: then it's done
+	 * afterwards.
+	 */
+	public void updateNightMode(int uiMode) {
+		boolean night = NightMode.isNight(getPrefs().getThemePref(isCarActivity()), uiMode);
+		boolean current = NightMode.isNight(MainActivityPrefs.THEME_SYSTEM, initialUiMode);
+		nightModeChanged = night != current;
+		applyNightMode();
+	}
+
+	private void applyNightMode() {
+		if (!nightModeChanged || isRecreating() || isVideoMode()) return;
+		if (getAppActivity().isInputActive()) {
+			postDelayed(this::applyNightMode, 3000);
+			return;
+		}
+		post(() -> {
+			if (!nightModeChanged || isRecreating() || isVideoMode()) return;
+			Log.i("The light or dark mode has been changed, recreating ", getAppActivity());
+			super.recreate();
+		});
+	}
+
 	@Override
 	public void onActivityResume() {
 		super.onActivityResume();
@@ -542,8 +596,8 @@ public class MainActivityDelegate extends ActivityDelegate
 		@StyleRes int theme = switch (Prefs.instance.getThemePref(auto)) {
 			case MainActivityPrefs.THEME_LIGHT -> R.style.AppTheme_Light;
 			case MainActivityPrefs.THEME_SYSTEM -> {
-				if ((ctx.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) ==
-						Configuration.UI_MODE_NIGHT_YES)
+				if (NightMode.isNight(MainActivityPrefs.THEME_SYSTEM,
+						ctx.getResources().getConfiguration().uiMode))
 					yield R.style.AppTheme_Dark;
 				else yield R.style.AppTheme_Light;
 			}
@@ -551,7 +605,9 @@ public class MainActivityDelegate extends ActivityDelegate
 			case MainActivityPrefs.THEME_STAR_WARS -> R.style.AppTheme_BlackStarWars;
 			case MainActivityPrefs.THEME_PURPLE -> R.style.AppTheme_Purple;
 			case MainActivityPrefs.THEME_CLASSIC -> R.style.AppTheme_Classic;
-			case MainActivityPrefs.THEME_DASHCINEMA -> R.style.AppTheme_DashCinema;
+			// Light or dark, depending on the night mode of the context
+			case MainActivityPrefs.THEME_DASHCINEMA, MainActivityPrefs.THEME_DASHCINEMA_LIGHT,
+					 MainActivityPrefs.THEME_DASHCINEMA_DARK -> R.style.AppTheme_DashCinema;
 			default -> R.style.AppTheme_Dark;
 		};
 		ctx.setTheme(theme);
@@ -572,6 +628,20 @@ public class MainActivityDelegate extends ActivityDelegate
 		}
 
 		return super.interceptTouchEvent(e, view);
+	}
+
+	@Override
+	public void setFullScreen(boolean fullScreen) {
+		super.setFullScreen(fullScreen);
+		if (getAppActivity().isCarActivity()) return;
+		// The flags of the theme have been cleared together with the full screen ones
+		TypedArray ta = getTheme().obtainStyledAttributes(new int[]{
+				android.R.attr.windowLightStatusBar, android.R.attr.windowLightNavigationBar});
+		Window w = getWindow();
+		var c = WindowCompat.getInsetsController(w, w.getDecorView());
+		c.setAppearanceLightStatusBars(ta.getBoolean(0, false));
+		c.setAppearanceLightNavigationBars(ta.getBoolean(1, false));
+		ta.recycle();
 	}
 
 	@Override
@@ -694,6 +764,7 @@ public class MainActivityDelegate extends ActivityDelegate
 			keepScreenOn(false);
 			if (cp != null) cp.disableVideoMode();
 			if (exitFullScreen != null) exitFullScreen.hide();
+			applyNightMode();
 		}
 
 		if (!checkMirroringMode(false)) {

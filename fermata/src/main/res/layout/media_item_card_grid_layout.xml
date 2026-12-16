@@ -43,7 +43,7 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
         android:visibility="gone"
-        app:indicatorColor="@color/dc_tv"
+        app:indicatorColor="@color/dc_tv_accent"
         app:trackColor="@color/dc_tv_track"
         app:trackCornerRadius="2dp"
         app:trackThickness="4dp"

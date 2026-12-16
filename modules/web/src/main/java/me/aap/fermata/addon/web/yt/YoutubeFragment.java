@@ -120,6 +120,8 @@ public class YoutubeFragment extends WebBrowserFragment implements FermataServic
 	public void onPause() {
 		if ((getAddon() instanceof YoutubeAddon addon) && addon.pauseOnLeave()) {
 			MainActivityDelegate.getActivityDelegate(getContext()).onSuccess(a -> {
+				// Not left, created again e.g. in the other mode (light or dark)
+				if (a.isRecreating()) return;
 				FermataServiceUiBinder b = a.getMediaServiceBinder();
 				if (YoutubeMediaEngine.isYoutubeItem(b.getCurrentItem()) && b.isPlaying()) {
 					b.getMediaSessionCallback().pauseEngine();
@@ -155,9 +157,9 @@ public class YoutubeFragment extends WebBrowserFragment implements FermataServic
 		if (isHidden()) return;
 
 		if (YoutubeMediaEngine.isYoutubeItem(newItem)) {
-			FermataWebView v = getWebView();
+			YoutubeWebView v = getWebView();
 			MainActivityDelegate a = MainActivityDelegate.get(getContext());
-			if (v == null) return;
+			if ((v == null) || v.isJustMoved()) return;
 
 			FermataChromeClient chrome = v.getWebChromeClient();
 			if (chrome == null) return;
