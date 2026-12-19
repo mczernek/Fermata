@@ -70,6 +70,10 @@ public class VlcEngine extends MediaEngineBase
 	@NonNull
 	private Source source = Source.NULL;
 	private long pendingPosition = -1;
+	/**
+	 * The video track deselected while there is no video view, to select it again when there is one.
+	 */
+	private int detachedVideoTrack = -1;
 
 	public VlcEngine(VlcEngineProvider provider, Listener listener) {
 		super(listener);
@@ -158,6 +162,7 @@ public class VlcEngine extends MediaEngineBase
 		long off = source.getItem().getOffset();
 		this.source = source.prepare();
 		pendingPosition = -1;
+		detachedVideoTrack = -1;
 		player.setMedia(media);
 		source.release();
 		if (off > 0) player.setTime(off);
@@ -173,6 +178,7 @@ public class VlcEngine extends MediaEngineBase
 	public void stop() {
 		stopped(false);
 		pendingPosition = -1;
+		detachedVideoTrack = -1;
 		player.stop();
 		player.detachViews();
 		source.close();
@@ -256,13 +262,46 @@ public class VlcEngine extends MediaEngineBase
 	public void setVideoView(VideoView view) {
 		super.setVideoView(view);
 		IVLCVout out = player.getVLCVout();
-		out.detachViews();
 
-		if (view != null) {
-			out.setVideoView(view.getVideoSurface());
-			out.setSubtitlesView(view.getSubtitleSurface());
-			out.attachViews(this);
-			setSurfaceSize(view);
+		if (view == null) {
+			// The surface is being destroyed, e.g. the activity goes to the background. Stop decoding
+			// the video first: otherwise the hardware decoder fails rendering into the destroyed
+			// surface, VLC drops the video decoder, and the screen stays black when a new surface is
+			// attached (#26).
+			int track = player.getVideoTrack();
+			if (track != -1) {
+				detachedVideoTrack = track;
+				player.setVideoTrack(-1);
+			}
+			out.detachViews();
+			return;
+		}
+
+		out.detachViews();
+		out.setVideoView(view.getVideoSurface());
+		out.setSubtitlesView(view.getSubtitleSurface());
+		out.attachViews(this);
+		setSurfaceSize(view);
+
+		if (detachedVideoTrack != -1) restoreVideoTrack();
+	}
+
+	/**
+	 * Show the video deselected in {@link #setVideoView} on the new surface: VLC creates a new video
+	 * decoder for it.
+	 */
+	private void restoreVideoTrack() {
+		int track = detachedVideoTrack;
+		detachedVideoTrack = -1;
+		PlayableItem src = getSource();
+
+		if ((src != null) && src.isStream() && !src.isSeekable() && player.isPlaying()) {
+			// A live stream: the selected track waits for the live adaptive stream to catch up, the
+			// video comes back after 20+ seconds. Restarting the stream shows it as fast as on start.
+			player.stop();
+			player.play();
+		} else {
+			player.setVideoTrack(track);
 		}
 	}
 
